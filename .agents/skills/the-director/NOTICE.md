@@ -11,14 +11,13 @@ Downloaded from **Poly Haven** (https://polyhaven.com), licence **CC0** (public 
 | Spruit Sunrise (HDRI, 2k) | https://polyhaven.com/a/spruit_sunrise | `public/sky/spruit_sunrise_2k.hdr` |
 
 ## Bundled / Vendored in `assets/studio/`
-- **Three.js (r187)** & **`OrbitControls.js`** (`assets/studio/vendor/three/build/three.core.js`, `three.module.js`, `jsm/controls/OrbitControls.js`) — MIT licence (https://threejs.org).
+- **Three.js** & **`OrbitControls.js`** (installed via `three` npm package, or vendored locally where applicable) — MIT licence (https://threejs.org).
 - **BoardUI-derived UI components & theme styles** (`assets/studio/components/`, `assets/studio/styles/`, `assets/studio/utils/`) — built around BoardUI / Untitled UI-style React Aria patterns; review original component licence terms before external redistribution.
 
 ## Software Installed via `npm` / Python (not bundled)
 - **Remotion** (https://www.remotion.dev) — free for individuals and small companies; larger companies require a paid licence. Review https://www.remotion.dev/license before commercial use.
 - **Core / Remotion stack:** **three.js** (MIT), **React** & **React DOM** (MIT), **TypeScript** (Apache-2.0), **esbuild** (MIT). **@react-three/fiber** (MIT) is optional and not used by `assets/studio/`.
 - **Object Studio dependencies (`assets/studio/package.json`):** **react-aria-components** (Apache-2.0), **@remixicon/react** (Apache-2.0), **tailwind-merge** (MIT), **tailwindcss** & **@tailwindcss/vite** (MIT), **vite** (MIT), **@vitejs/plugin-react** (MIT), **@types/react**, **@types/react-dom**, **@types/three** (MIT, DefinitelyTyped).
-  - *Note:* `assets/studio/package.json` currently declares `@types/three: ^0.169.0` against vendored Three.js r187.
 - **Optional Python / CLI tools:** **numpy** & **scipy** (BSD), **Pillow** (MIT-CMU), **soundfile** (BSD), **faster-whisper** (MIT), and **ffmpeg** / **ffprobe** (LGPL/GPL, installed separately).
 
 ## Downloaded Automatically by Software Above (not bundled)

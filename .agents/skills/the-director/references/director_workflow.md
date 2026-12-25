@@ -20,7 +20,7 @@ Pick the lightest mode that fits the request — do not block simple iterations 
 |---|---|---|
 | **Stop 1** | Angle, fact-check, `StyleProfile`, Script Overview | Do not write/code the full video before angle & style lock (unless batched) |
 | **Stop 2** | Full script inside `PRODUCTION.md` + audio master (`words.json` if any) | Audio duration becomes the single master clock |
-| **Stop 3** | Registered Studio assets + **one** half-scale test still | Do not animate/render the full cut until set & look pass |
+| **Stop 3** | Registered Studio assets + movie registered in Studio Editor + **one** half-scale test still | Do not animate/render the full cut until set, timeline & look pass |
 | **Stop 4** | Final master (+ optional captions) + pass/fail numbers | Never upload/publish; review sheet & loop strip first |
 
 ---
@@ -123,6 +123,7 @@ Include a fenced `json` array immediately beneath `<!-- shot-manifest -->` insid
   - `char_*` / `npc_*` → `CHARACTER_ITEMS` (`'characters'` tab)
   - `sfx_*` → `SFX_ITEMS` (`'audio'` tab, UI label **SFX**)
 - **Check `studio/src/catalog.ts` first** before marking any asset `[NEW]`. Same location = same `loc_<id>` with anchored persistent props.
+- **Register every new movie in the Studio Video Editor:** Save each new short/movie as a `StudioProject` JSON in `studio/projects/<id>.json` (or `POST /api/projects` / **Editor → Movies → + New**) so it appears in the **Movies** library UI and stays switchable alongside existing movies.
 
 ---
 

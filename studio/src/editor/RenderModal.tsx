@@ -11,7 +11,7 @@ import { computeShotRanges, type StudioProject } from './projectSchema';
 import type { VideoEditorHandle } from './VideoEditorViewport';
 
 const PILL =
-  'border-0 outline-none ring-0 cursor-pointer transition-all duration-150 ease-out active:scale-[0.98] rounded-lg inline-flex items-center justify-center text-[12px] font-medium';
+  'border-0 outline-none cursor-pointer transition-all duration-150 ease-out active:scale-[0.98] rounded-lg inline-flex items-center justify-center text-[12px] font-medium whitespace-nowrap focus-visible:ring-2 focus-visible:ring-accent-500 focus-visible:ring-offset-1 focus-visible:ring-offset-background-primary-default';
 
 interface SavedRender {
   file: string;
@@ -75,11 +75,15 @@ export function RenderModal({ open, onClose, project, aspect, activeShotId, edit
   };
 
   useEffect(() => {
-    if (open) {
-      setError(null);
-      loadRenders();
-    }
-  }, [open]);
+    if (!open) return;
+    setError(null);
+    loadRenders();
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !rendering) onClose();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [open, rendering, onClose]);
 
   if (!open) return null;
 
@@ -177,42 +181,48 @@ export function RenderModal({ open, onClose, project, aspect, activeShotId, edit
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/65 backdrop-blur-sm p-4"
+      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/65 backdrop-blur-sm p-0 sm:p-4"
       onClick={() => !rendering && onClose()}
     >
       <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="render-modal-title"
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-[540px] max-h-[90vh] overflow-y-auto rounded-[20px] bg-background-primary-default p-5 shadow-xl flex flex-col gap-4"
+        className="w-full sm:max-w-[540px] max-h-[92dvh] overflow-y-auto rounded-t-[20px] sm:rounded-[20px] bg-background-primary-default p-4 sm:p-5 pb-safe shadow-xl flex flex-col gap-4"
       >
+        <div className="w-10 h-1 rounded-full bg-separator-border mx-auto sm:hidden -mt-1" aria-hidden="true" />
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2">
             <RiFilmLine className="size-5 text-accent-400" />
-            <span className="text-body-semibold text-text-primary">Render Video (MP4)</span>
+            <span id="render-modal-title" className="text-body-semibold text-text-primary">Render Video (MP4)</span>
           </div>
           <button
             type="button"
             disabled={rendering}
+            aria-label="Close render dialog"
             onClick={onClose}
-            className={cx(PILL, 'size-8 bg-background-secondary-default text-text-secondary hover:text-text-primary disabled:opacity-40')}
+            className={cx(PILL, 'size-10 sm:size-8 bg-background-secondary-default text-text-secondary hover:text-text-primary disabled:opacity-40')}
           >
             <RiCloseLine className="size-4" />
           </button>
         </div>
 
         <p className="text-[12px] text-text-secondary leading-relaxed">
-          Deterministically captures every WebGL frame from your saved project state (actors, clothes, positions, camera moves, moods &amp; captions) and encodes H.264 <code className="text-text-primary">.mp4</code> via local <code className="text-text-primary">ffmpeg</code> into <code className="text-text-primary">studio/public/renders/</code>.
+          Deterministically captures every WebGL frame from your saved project state (actors, clothes, positions, camera moves, moods, and captions) and encodes H.264 <code className="text-text-primary">.mp4</code> via local <code className="text-text-primary">ffmpeg</code> into <code className="text-text-primary">studio/public/renders/</code>.
         </p>
 
-        <div className="grid grid-cols-3 gap-1.5">
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-1.5">
           {presets.map((p) => (
             <button
               key={p.id}
               type="button"
               disabled={rendering}
+              aria-pressed={resId === p.id}
               onClick={() => setResId(p.id)}
               className={cx(
                 PILL,
-                'h-9 px-2',
+                'h-10 sm:h-9 px-2 tabular-nums',
                 resId === p.id
                   ? 'bg-background-primary-hover text-text-primary'
                   : 'bg-background-secondary-default text-text-secondary hover:text-text-primary',
@@ -227,11 +237,12 @@ export function RenderModal({ open, onClose, project, aspect, activeShotId, edit
           <button
             type="button"
             disabled={rendering}
+            aria-pressed={scope === 'full'}
             onClick={() => setScope('full')}
             className={cx(
               PILL,
-              'h-8 px-2',
-              scope === 'full' ? 'bg-background-primary-hover text-text-primary' : 'bg-background-secondary-default text-text-secondary',
+              'h-10 sm:h-8 px-2 tabular-nums',
+              scope === 'full' ? 'bg-background-primary-hover text-text-primary' : 'bg-background-secondary-default text-text-secondary hover:text-text-primary',
             )}
           >
             Full ({totalSec.toFixed(1)}s)
@@ -239,11 +250,12 @@ export function RenderModal({ open, onClose, project, aspect, activeShotId, edit
           <button
             type="button"
             disabled={rendering}
+            aria-pressed={scope === 'shot'}
             onClick={() => setScope('shot')}
             className={cx(
               PILL,
-              'h-8 px-2',
-              scope === 'shot' ? 'bg-background-primary-hover text-text-primary' : 'bg-background-secondary-default text-text-secondary',
+              'h-10 sm:h-8 px-2 tabular-nums',
+              scope === 'shot' ? 'bg-background-primary-hover text-text-primary' : 'bg-background-secondary-default text-text-secondary hover:text-text-primary',
             )}
           >
             Shot ({activeRange.durationSec.toFixed(1)}s)
@@ -252,7 +264,7 @@ export function RenderModal({ open, onClose, project, aspect, activeShotId, edit
             type="button"
             disabled={rendering}
             onClick={() => setFps((f) => (f === 30 ? 24 : 30))}
-            className={cx(PILL, 'h-8 px-2 bg-background-secondary-default text-text-primary')}
+            className={cx(PILL, 'h-10 sm:h-8 px-2 tabular-nums bg-background-secondary-default text-text-primary hover:bg-background-primary-hover')}
           >
             {fps} fps
           </button>
@@ -261,14 +273,15 @@ export function RenderModal({ open, onClose, project, aspect, activeShotId, edit
         <button
           type="button"
           disabled={rendering}
+          aria-pressed={withCaptions}
           onClick={() => setWithCaptions((v) => !v)}
           className={cx(
             PILL,
-            'h-8 px-3 self-start',
-            withCaptions ? 'bg-background-primary-hover text-text-primary' : 'bg-background-secondary-default text-text-secondary',
+            'h-10 sm:h-8 px-3 self-start',
+            withCaptions ? 'bg-background-primary-hover text-text-primary' : 'bg-background-secondary-default text-text-secondary hover:text-text-primary',
           )}
         >
-          Burn-in Captions: {withCaptions ? 'ON' : 'OFF'}
+          Burn-in Captions: {withCaptions ? 'On' : 'Off'}
         </button>
 
         {rendering && (
@@ -292,7 +305,7 @@ export function RenderModal({ open, onClose, project, aspect, activeShotId, edit
             <button
               type="button"
               onClick={() => { cancelRef.current = true; }}
-              className={cx(PILL, 'h-9 px-4 gap-1.5 bg-red-500/20 text-red-300 hover:bg-red-500/30')}
+              className={cx(PILL, 'h-11 sm:h-9 px-4 gap-1.5 bg-red-500/20 text-red-300 hover:bg-red-500/30 w-full sm:w-auto')}
             >
               <RiStopLine className="size-4" />
               Cancel
@@ -301,7 +314,7 @@ export function RenderModal({ open, onClose, project, aspect, activeShotId, edit
             <button
               type="button"
               onClick={startRender}
-              className={cx(PILL, 'h-9 px-4 gap-1.5 bg-button-primary text-text-white')}
+              className={cx(PILL, 'h-11 sm:h-9 px-4 gap-1.5 bg-button-primary text-text-white tabular-nums w-full sm:w-auto')}
             >
               <RiFilmLine className="size-4" />
               Render {totalFrames} Frames

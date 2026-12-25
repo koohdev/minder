@@ -187,7 +187,7 @@ export function RegionAnnotatorOverlay({
       onPointerUp={handlePointerUp}
       className={cx(
         'absolute inset-0 z-20 select-none overflow-hidden',
-        active ? 'pointer-events-auto cursor-crosshair' : 'pointer-events-none',
+        active ? 'pointer-events-auto cursor-crosshair touch-none' : 'pointer-events-none',
       )}
     >
       {/* Existing pinned annotation boxes */}
@@ -279,11 +279,11 @@ export function RegionAnnotatorOverlay({
             className="pointer-events-none absolute rounded-[4px] bg-accent-500/24 border-2 border-accent-400 shadow-[0_0_0_1px_rgba(255,255,255,0.25)]"
           />
 
-          {/* Comment popover (matches screenshot layout, borderless controls) */}
+          {/* Comment popover (responsive on mobile and desktop) */}
           <div
             data-annotator-ui="true"
             style={getPopoverStyle(draftRect)}
-            className="pointer-events-auto absolute z-30 w-[340px] max-w-[92%] rounded-[14px] bg-background-primary-default/95 backdrop-blur-md p-3 shadow-xl flex flex-col gap-2.5 cursor-default"
+            className="pointer-events-auto absolute z-30 w-[calc(100%-16px)] sm:w-[340px] max-w-[340px] rounded-[14px] bg-background-primary-default/95 backdrop-blur-md p-3 shadow-xl flex flex-col gap-2.5 cursor-default"
             onPointerDown={(e) => e.stopPropagation()}
           >
             {/* Detected 3D part badge row */}
@@ -315,14 +315,14 @@ export function RegionAnnotatorOverlay({
                 }
               }}
               placeholder="Leave a comment"
-              className="w-full h-9 rounded-[8px] bg-background-secondary-default px-3 text-body-regular text-text-primary placeholder:text-text-tertiary border-0 outline-none ring-0"
+              className="w-full h-10 sm:h-9 rounded-[8px] bg-background-secondary-default px-3 text-body-regular text-text-primary placeholder:text-text-tertiary border-0 outline-none focus-visible:ring-2 focus-visible:ring-accent-500"
             />
 
             <div className="flex items-center justify-between gap-2">
               <button
                 type="button"
                 onClick={cancelDraft}
-                className="border-0 outline-none ring-0 cursor-pointer h-8 px-3 rounded-[8px] bg-transparent hover:bg-background-secondary-default text-caption-1-semibold text-text-secondary transition-colors"
+                className="border-0 outline-none cursor-pointer h-10 sm:h-8 px-3 rounded-[8px] bg-transparent hover:bg-background-secondary-default text-caption-1-semibold text-text-secondary transition-colors focus-visible:ring-2 focus-visible:ring-accent-500"
               >
                 Cancel
               </button>
@@ -332,7 +332,7 @@ export function RegionAnnotatorOverlay({
                   type="button"
                   onClick={copyDraftDirect}
                   title="Copy markdown report without pinning"
-                  className="border-0 outline-none ring-0 cursor-pointer h-8 px-2.5 rounded-[8px] bg-background-secondary-default hover:bg-background-tertiary-hover text-caption-1-semibold text-text-primary inline-flex items-center gap-1.5 transition-colors"
+                  className="border-0 outline-none cursor-pointer h-10 sm:h-8 px-3 sm:px-2.5 rounded-[8px] bg-background-secondary-default hover:bg-background-tertiary-hover text-caption-1-semibold text-text-primary inline-flex items-center gap-1.5 transition-colors focus-visible:ring-2 focus-visible:ring-accent-500"
                 >
                   {copiedId === 'draft' ? <RiCheckLine className="size-3.5" /> : <RiFileCopyLine className="size-3.5" />}
                   {copiedId === 'draft' ? 'Copied' : 'Copy'}
@@ -340,7 +340,7 @@ export function RegionAnnotatorOverlay({
                 <button
                   type="button"
                   onClick={() => commitDraft(true)}
-                  className="border-0 outline-none ring-0 cursor-pointer h-8 px-3 rounded-[8px] bg-button-primary hover:opacity-95 text-caption-1-semibold text-text-white transition-opacity"
+                  className="border-0 outline-none cursor-pointer h-10 sm:h-8 px-3 rounded-[8px] bg-button-primary hover:opacity-95 text-caption-1-semibold text-text-white transition-opacity focus-visible:ring-2 focus-visible:ring-accent-500 focus-visible:ring-offset-1"
                 >
                   Add Comment
                 </button>

@@ -29,6 +29,7 @@ node <skill>/scripts/fetch_assets.mjs --out=./public
 # Validate shot manifest timing sum (vs ffprobe audio), asset/SFX IDs, stray out/*.ts, and styleProfile mirror
 node <skill>/scripts/director_check.mjs --plan=shorts/<slug>/PRODUCTION.md --audio=public/audio/mix.mp3 --catalog=studio/src/catalog.ts --out=out
 ```
+When using Studio (`--with-studio`), also register the new movie in the **Studio Video Editor** by saving a valid `StudioProject` JSON to `studio/projects/<id>.json` (or calling `POST /api/projects` / **Editor → Movies → + New**) so it appears in the **Movies** list.
 To verify the skill folder itself (links, frontmatter length, `styleProfile.ts` SHA-256 mirror parity):
 ```powershell
 node <skill>/scripts/director_check.mjs --self-check [--sync-mirrors]

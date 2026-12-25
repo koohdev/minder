@@ -1,9 +1,9 @@
 import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 'react';
 import * as THREE from 'three';
-import { OrbitControls } from '../../vendor/three/jsm/controls/OrbitControls.js';
+import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { createStage } from '../stage.js';
+import { WORLD_ITEMS } from '../catalog';
 import { createCartoonIslandSeaWorld } from '../../../.agents/skills/the-director/assets/examples/cartoon-shorts/island-sea/cartoonIslandSea';
-import { createCartoonOpenSeaWorld } from '../../../.agents/skills/the-director/assets/examples/cartoon-shorts/island-sea/cartoonOpenSea';
 import { getIslandHeight } from '../../../.agents/skills/the-director/assets/examples/cartoon-shorts/island-sea/cartoonIsland';
 import {
   addCameraDrift,
@@ -205,9 +205,9 @@ export const VideoEditorViewport = forwardRef<VideoEditorHandle, VideoEditorView
       cachedStyleMood: string;
       cachedShotStyle: StyleProfile | null;
       activeWorld: {
-        group: THREE.Group;
-        update: (t: number, dt?: number, camera?: THREE.Camera, styleProfile?: StyleProfile) => void;
-        dispose: () => void;
+        group: THREE.Object3D;
+        update?: (t: number, dt?: number, camera?: THREE.Camera, styleProfile?: StyleProfile) => void;
+        dispose?: () => void;
       } | null;
       actorMap: Map<string, { handle: EditableCharacterHandle; specRef: SceneActorInstance['spec'] }>;
       propMap: Map<string, { handle: EditorPropHandle; kind: string; stateRef: ScenePropInstance['state'] }>;
@@ -220,19 +220,29 @@ export const VideoEditorViewport = forwardRef<VideoEditorHandle, VideoEditorView
       lastMetricsEmit: number;
       renderBusy: boolean;
       savedSize: { w: number; h: number };
+      lastFrameSig: {
+        timeSec: number;
+        project: StudioProject | null;
+        styleProfile: StyleProfile | null;
+        selType: string;
+        selUid: string;
+        freeCam: boolean;
+        w: number;
+        h: number;
+      };
     } | null>(null);
 
     const ensureWorld = (rt: NonNullable<typeof rtRef.current>, locationId: ShotConfig['locationId'], mood: string) => {
       if (rt.activeLocationId === locationId && rt.activeWorld) return;
       if (rt.activeWorld) {
         rt.worldRoot.remove(rt.activeWorld.group);
-        try { rt.activeWorld.dispose(); } catch {}
+        try { rt.activeWorld.dispose?.(); } catch {}
         rt.activeWorld = null;
       }
-      const next =
-        locationId === 'loc_cartoon_open_sea'
-          ? createCartoonOpenSeaWorld({ mood, styleProfile: propsRef.current.styleProfile })
-          : createCartoonIslandSeaWorld({ mood, styleProfile: propsRef.current.styleProfile });
+      const worldEntry = WORLD_ITEMS.find((w) => w.id === locationId);
+      const next = worldEntry
+        ? worldEntry.create({ mood, styleProfile: propsRef.current.styleProfile })
+        : createCartoonIslandSeaWorld({ mood, styleProfile: propsRef.current.styleProfile });
       rt.worldRoot.add(next.group);
       rt.activeWorld = next;
       rt.activeLocationId = locationId;
@@ -240,7 +250,7 @@ export const VideoEditorViewport = forwardRef<VideoEditorHandle, VideoEditorView
 
     const syncActors = (rt: NonNullable<typeof rtRef.current>, actors: SceneActorInstance[], shot: ShotConfig, tEval: number, sp: StyleProfile) => {
       const keep = new Set<string>();
-      const showCast = shot.locationId !== 'loc_cartoon_open_sea';
+      const isOpenSea = shot.locationId === 'loc_cartoon_open_sea';
       for (const a of actors) {
         keep.add(a.uid);
         let entry = rt.actorMap.get(a.uid);
@@ -255,10 +265,10 @@ export const VideoEditorViewport = forwardRef<VideoEditorHandle, VideoEditorView
           tagSelectable(entry.handle.group, 'actor', a.uid);
           entry.specRef = a.spec;
         }
-        entry.handle.group.visible = showCast;
+        entry.handle.group.visible = true;
         const ov = shot.actorOverrides?.[a.uid];
         const pos = ov?.pos ?? a.pos;
-        const y = a.snapToGround ? getIslandHeight(pos[0], pos[2]) : pos[1];
+        const y = a.snapToGround ? (isOpenSea ? 0 : getIslandHeight(pos[0], pos[2])) : pos[1];
         entry.handle.group.position.set(pos[0], y, pos[2]);
         entry.handle.group.rotation.y = ov?.rotY ?? a.rotY;
         entry.handle.group.scale.setScalar(a.scale);
@@ -284,7 +294,7 @@ export const VideoEditorViewport = forwardRef<VideoEditorHandle, VideoEditorView
 
     const syncProps = (rt: NonNullable<typeof rtRef.current>, propsList: ScenePropInstance[], shot: ShotConfig, tEval: number) => {
       const keep = new Set<string>();
-      const showProps = shot.locationId !== 'loc_cartoon_open_sea';
+      const isOpenSea = shot.locationId === 'loc_cartoon_open_sea';
       for (const p of propsList) {
         keep.add(p.uid);
         let entry = rt.propMap.get(p.uid);
@@ -302,8 +312,8 @@ export const VideoEditorViewport = forwardRef<VideoEditorHandle, VideoEditorView
           entry.handle.setState(p.state);
           entry.stateRef = p.state;
         }
-        entry.handle.group.visible = showProps;
-        const y = p.snapToGround ? getIslandHeight(p.pos[0], p.pos[2]) : p.pos[1];
+        entry.handle.group.visible = true;
+        const y = p.snapToGround ? (isOpenSea ? 0 : getIslandHeight(p.pos[0], p.pos[2])) : p.pos[1];
         entry.handle.group.position.set(p.pos[0], y, p.pos[2]);
         entry.handle.group.rotation.y = p.rotY;
         entry.handle.group.scale.setScalar(p.scale);
@@ -391,7 +401,7 @@ export const VideoEditorViewport = forwardRef<VideoEditorHandle, VideoEditorView
       }
       const shotStyle = rt.cachedShotStyle;
 
-      rt.activeWorld?.update(tEval, 0, rt.camera, shotStyle);
+      rt.activeWorld?.update?.(tEval, 0, rt.camera, shotStyle);
       syncActors(rt, project.actors, shot, tEval, shotStyle);
       syncProps(rt, project.props, shot, tEval);
 
@@ -641,6 +651,16 @@ export const VideoEditorViewport = forwardRef<VideoEditorHandle, VideoEditorView
         lastMetricsEmit: 0,
         renderBusy: false,
         savedSize: { w: el.clientWidth || 800, h: el.clientHeight || 600 },
+        lastFrameSig: {
+          timeSec: -1,
+          project: null as StudioProject | null,
+          styleProfile: null as StyleProfile | null,
+          selType: '',
+          selUid: '',
+          freeCam: false,
+          w: 0,
+          h: 0,
+        },
       };
       rtRef.current = rt;
 
@@ -702,7 +722,8 @@ export const VideoEditorViewport = forwardRef<VideoEditorHandle, VideoEditorView
         if (rt.raycaster.ray.intersectPlane(rt.dragPlane, rt.dragHit)) {
           const nx = Math.max(-10, Math.min(10, rt.dragHit.x + rt.dragOffset.x));
           const nz = Math.max(-10, Math.min(10, rt.dragHit.z + rt.dragOffset.z));
-          const ny = rt.dragging.snap ? getIslandHeight(nx, nz) : rt.dragging.fixedY;
+          const isOpenSea = rt.activeLocationId === 'loc_cartoon_open_sea';
+          const ny = rt.dragging.snap ? (isOpenSea ? 0 : getIslandHeight(nx, nz)) : rt.dragging.fixedY;
           rt.dragging.obj.position.set(nx, ny, nz);
         }
       };
@@ -769,16 +790,42 @@ export const VideoEditorViewport = forwardRef<VideoEditorHandle, VideoEditorView
         } else {
           rt.liveTimeSec = propsRef.current.currentTimeSec;
         }
-        const { active } = evaluateScene(
-          rt,
-          propsRef.current.playing ? rt.liveTimeSec : propsRef.current.currentTimeSec,
-          propsRef.current.freeCam && !propsRef.current.playing,
-        );
-        if (propsRef.current.freeCam && !propsRef.current.playing) {
+        const curTime = propsRef.current.playing ? rt.liveTimeSec : propsRef.current.currentTimeSec;
+        const allowFreeCam = propsRef.current.freeCam && !propsRef.current.playing;
+        const curSel = propsRef.current.selection;
+        const sig = rt.lastFrameSig;
+        const cw = el.clientWidth || 800;
+        const ch = el.clientHeight || 600;
+        const needsWork =
+          propsRef.current.playing ||
+          allowFreeCam ||
+          Boolean(rt.dragging) ||
+          sig.timeSec !== curTime ||
+          sig.project !== propsRef.current.project ||
+          sig.styleProfile !== propsRef.current.styleProfile ||
+          sig.selType !== (curSel?.type ?? '') ||
+          sig.selUid !== (curSel?.uid ?? '') ||
+          sig.freeCam !== allowFreeCam ||
+          sig.w !== cw ||
+          sig.h !== ch;
+
+        if (!needsWork) return;
+
+        sig.timeSec = curTime;
+        sig.project = propsRef.current.project;
+        sig.styleProfile = propsRef.current.styleProfile;
+        sig.selType = curSel?.type ?? '';
+        sig.selUid = curSel?.uid ?? '';
+        sig.freeCam = allowFreeCam;
+        sig.w = cw;
+        sig.h = ch;
+
+        const { active } = evaluateScene(rt, curTime, allowFreeCam);
+        if (allowFreeCam) {
           controls.update();
         }
         renderer.render(scene, camera);
-        drawPreviewCaption(propsRef.current.playing ? rt.liveTimeSec : propsRef.current.currentTimeSec);
+        drawPreviewCaption(curTime);
 
         if (now - rt.lastMetricsEmit > 1000) {
           rt.lastMetricsEmit = now;
@@ -818,7 +865,7 @@ export const VideoEditorViewport = forwardRef<VideoEditorHandle, VideoEditorView
     const sp = props.styleProfile;
     const gradeFilter = getCssGradeFilter(sp);
     const ratioNum = sp.camera.aspect === '9:16' ? 9 / 16 : sp.camera.aspect === '1:1' ? 1 : 16 / 9;
-    const pad = 28;
+    const pad = safeSize.w < 480 ? 12 : 28;
     let sw = Math.max(0, safeSize.w - pad);
     let sh = ratioNum > 0 ? sw / ratioNum : safeSize.h;
     if (sh > Math.max(0, safeSize.h - pad)) {
@@ -829,9 +876,9 @@ export const VideoEditorViewport = forwardRef<VideoEditorHandle, VideoEditorView
     return (
       <div
         ref={boxRef}
-        className="relative w-full h-full overflow-hidden rounded-[20px] bg-background-secondary-default shadow-md"
+        className="relative w-full h-full overflow-hidden rounded-[12px] sm:rounded-[20px] bg-background-secondary-default shadow-md"
       >
-        <div ref={mountRef} className="w-full h-full" style={{ filter: gradeFilter }} />
+        <div ref={mountRef} className="w-full h-full touch-none" style={{ filter: gradeFilter }} />
         {sp.post.vignette > 0.01 && (
           <div
             aria-hidden
@@ -854,14 +901,14 @@ export const VideoEditorViewport = forwardRef<VideoEditorHandle, VideoEditorView
             />
           </div>
         )}
-        <div className="pointer-events-none absolute left-3 top-3 flex items-center gap-1.5">
+        <div aria-live="polite" className="pointer-events-none absolute left-2.5 top-2.5 sm:left-3 sm:top-3 flex items-center gap-1.5 max-w-[calc(100%-20px)]">
           {props.freeCam && !props.playing && (
-            <span className="rounded-lg bg-black/55 backdrop-blur-md px-2.5 py-1 text-[11px] font-medium text-amber-200">
-              Free Cam — orbit freely or save as shot start/end
+            <span className="rounded-lg bg-black/65 backdrop-blur-md px-2.5 py-1 text-[11px] font-medium text-amber-200 truncate">
+              Free Cam — drag to orbit, then set start/end
             </span>
           )}
           {draggingHint && (
-            <span className="rounded-lg bg-accent-600/85 backdrop-blur-md px-2.5 py-1 text-[11px] font-medium text-white">
+            <span className="rounded-lg bg-accent-600/90 backdrop-blur-md px-2.5 py-1 text-[11px] font-medium text-white truncate">
               Dragging — release to save position
             </span>
           )}

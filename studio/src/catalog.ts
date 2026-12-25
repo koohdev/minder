@@ -6,11 +6,28 @@ import { buildCartoonIsland } from '../../.agents/skills/the-director/assets/exa
 import { buildCartoonPalm } from '../../.agents/skills/the-director/assets/examples/cartoon-shorts/island-sea/cartoonPalm';
 import { buildCartoonRowboat } from '../../.agents/skills/the-director/assets/examples/cartoon-shorts/island-sea/cartoonRowboat';
 import { buildCartoonCharacter } from './editor/cartoonCharacter';
-import { CHARACTER_PRESETS } from './editor/projectSchema';
+import { buildEditorProp } from './editor/editorProps';
+import { CHARACTER_PRESETS, EDITOR_PROP_CATALOG, type EditorPropKind } from './editor/projectSchema';
 export { LIGHT_MOODS, type LightMood } from './styleProfile';
 
 export type CollectionKey = string;
 export type TabKey = 'editor' | 'objects' | 'worlds' | 'characters' | 'audio';
+export type AssetStyleId = 'cartoon-shorts' | 'universal';
+
+export const ASSET_STYLES: Record<AssetStyleId, { id: AssetStyleId; label: string; color: string; desc: string }> = {
+  'cartoon-shorts': {
+    id: 'cartoon-shorts',
+    label: 'Cartoon Shorts',
+    color: '#f59e0b',
+    desc: 'Painted 3D world with 2D-card characters & plum ink outlines',
+  },
+  universal: {
+    id: 'universal',
+    label: 'Universal',
+    color: '#94a3b8',
+    desc: 'Style-neutral utility primitive for any style pack',
+  },
+};
 
 export interface CameraViewSpec {
   pos?: [number, number, number];
@@ -33,6 +50,7 @@ export interface WorldItem {
   id: string;
   label: string;
   collection: string;
+  styleId: AssetStyleId;
   file?: string;
   mood: string;
   desc: string;
@@ -78,6 +96,7 @@ export interface CharacterItem {
   id: string;
   label: string;
   collection: string;
+  styleId: AssetStyleId;
   file?: string;
   desc: string;
   /** Optional remix data (`CharacterSpec`) enabling live duplicate-look & contrast diagnostics. */
@@ -103,6 +122,7 @@ export interface ObjectItem {
   id: string;
   label: string;
   collection: string;
+  styleId: AssetStyleId;
   file?: string;
   category: string;
   desc: string;
@@ -277,6 +297,7 @@ export const WORLD_ITEMS: WorldItem[] = [
     id: 'loc_cartoon_island_sea',
     label: 'Cartoon Island & Sea',
     collection: 'worlds',
+    styleId: 'cartoon-shorts',
     file: '.agents/skills/the-director/assets/examples/cartoon-shorts/island-sea/cartoonIslandSea.ts',
     mood: 'GoldenHour',
     desc: 'Hero cartoon-shorts island nestled in procedural sea with reflected painted sky, clouds, sun path, turquoise shallows, dock, shack, campfire, bobbing rowboat, buoy & circling gulls.',
@@ -288,6 +309,7 @@ export const WORLD_ITEMS: WorldItem[] = [
     id: 'loc_cartoon_open_sea',
     label: 'Sea & Reflected Sky',
     collection: 'shaders',
+    styleId: 'cartoon-shorts',
     file: '.agents/skills/the-director/assets/examples/cartoon-shorts/island-sea/cartoonOpenSea.ts',
     mood: 'GoldenHour',
     desc: 'Procedural Sea shader reflecting the exact painted cartoon sky gradient, drifting puffy clouds, sun/moon disc, stars, golden glitter lane & comma wave strokes.',
@@ -302,6 +324,7 @@ export const CHARACTER_ITEMS: CharacterItem[] = CHARACTER_PRESETS.map((spec) => 
   id: spec.id,
   label: spec.name,
   collection: 'cast',
+  styleId: 'cartoon-shorts',
   file: 'studio/src/editor/cartoonCharacter.ts',
   desc: `1:1 cartoon-shorts-kit 2D-card character (${spec.role}) — ${spec.head.headgear} headgear, ${spec.outfit.top} / ${spec.outfit.outerwear}, ${spec.loadout.rightHand} prop.`,
   spec,
@@ -314,12 +337,26 @@ export const CHARACTER_ITEMS: CharacterItem[] = CHARACTER_PRESETS.map((spec) => 
   snippet: `import { buildCartoonCharacter } from './editor/cartoonCharacter';`,
 }));
 
+function editorPropCreator(kind: EditorPropKind, defaultState: Record<string, any> = {}, cam?: CameraViewSpec) {
+  return (opts?: Record<string, any>): ObjectController => {
+    const handle = buildEditorProp(kind, { ...defaultState, ...(opts ?? {}) });
+    return {
+      group: handle.group,
+      setState: handle.setState,
+      update: (t) => handle.update(t),
+      dispose: handle.dispose,
+      cam,
+    };
+  };
+}
+
 /** Register every new prop/object here (`prop_*`). */
 export const OBJECT_ITEMS: ObjectItem[] = [
   {
     id: 'prop_cartoon_island',
     label: 'Little Cartoon Island',
     collection: 'island',
+    styleId: 'cartoon-shorts',
     file: '.agents/skills/the-director/assets/examples/cartoon-shorts/island-sea/cartoonIsland.ts',
     category: 'Environment',
     desc: 'Sculpted painted cartoon island with sandstone bluff, beach shack, COVE dock, lantern post, campfire ring, palms, boulders, ferns, starfish & shells.',
@@ -334,9 +371,53 @@ export const OBJECT_ITEMS: ObjectItem[] = [
     snippet: `import { buildCartoonIsland } from '../.agents/skills/the-director/assets/examples/cartoon-shorts/island-sea/cartoonIsland';`,
   },
   {
+    id: 'prop_wooden_dock',
+    label: 'Wooden Dock',
+    collection: 'dock',
+    styleId: 'cartoon-shorts',
+    file: 'studio/src/editor/editorProps.ts',
+    category: 'Dock',
+    desc: 'Weathered timber jetty with stringers, 15 jittered planks, rope-wrapped pilings, coiled rope, optional harbor lantern post & COVE sign.',
+    creator: editorPropCreator(
+      'prop_wooden_dock',
+      { withLantern: true, withSign: true, signText: 'COVE', lit: true },
+      { pos: [4.6, 2.9, 5.2], target: [0, 1.05, 0.2], fov: 44 },
+    ),
+    statePresets: [
+      { id: 'full', label: 'Full Dock', state: { withLantern: true, withSign: true, lit: true, signText: 'COVE' } },
+      { id: 'bare', label: 'Jetty Only', state: { withLantern: false, withSign: false } },
+      { id: 'night', label: 'Lights Out', state: { withLantern: true, withSign: true, lit: false } },
+      { id: 'ahoy', label: 'AHOY Sign', state: { withLantern: true, withSign: true, lit: true, signText: 'AHOY' } },
+    ],
+    cam: { pos: [4.6, 2.9, 5.2], target: [0, 1.05, 0.2], fov: 44 },
+    snippet: `import { buildEditorProp } from './editor/editorProps';\nconst dock = buildEditorProp('prop_wooden_dock', { withLantern: true, withSign: true, signText: 'COVE' });`,
+  },
+  {
+    id: 'prop_beach_shack',
+    label: 'Beach Shack',
+    collection: 'island',
+    styleId: 'cartoon-shorts',
+    file: 'studio/src/editor/editorProps.ts',
+    category: 'Building',
+    desc: 'Fisherman’s painted blue plank cabin on timber stilts with porch deck, glowing paned windows, striped awning roof & hanging life ring.',
+    creator: editorPropCreator(
+      'prop_beach_shack',
+      { nightGlow: 1.0 },
+      { pos: [3.9, 2.5, 4.4], target: [0, 1.35, 0], fov: 42 },
+    ),
+    statePresets: [
+      { id: 'day', label: 'Warm Day', state: { nightGlow: 0.9 } },
+      { id: 'night', label: 'Cozy Night', state: { nightGlow: 2.3 } },
+      { id: 'off', label: 'Windows Off', state: { nightGlow: 0.08 } },
+    ],
+    cam: { pos: [3.9, 2.5, 4.4], target: [0, 1.35, 0], fov: 42 },
+    snippet: `import { buildEditorProp } from './editor/editorProps';\nconst shack = buildEditorProp('prop_beach_shack', { nightGlow: 1.0 });`,
+  },
+  {
     id: 'prop_island_rowboat',
     label: 'Painted Rowboat',
     collection: 'island',
+    styleId: 'cartoon-shorts',
     file: '.agents/skills/the-director/assets/examples/cartoon-shorts/island-sea/cartoonRowboat.ts',
     category: 'Vehicle',
     desc: 'Curved painted wooden skiff with lapstrake hull, gunwales, thwart benches, brass oarlocks, resting oars & hanging bow lantern.',
@@ -353,6 +434,7 @@ export const OBJECT_ITEMS: ObjectItem[] = [
     id: 'prop_island_palm',
     label: 'Curved Coconut Palm',
     collection: 'island',
+    styleId: 'cartoon-shorts',
     file: '.agents/skills/the-director/assets/examples/cartoon-shorts/island-sea/cartoonPalm.ts',
     category: 'Foliage',
     desc: 'Reusable ringed-bark curved coconut palm with coconut cluster and V-folded feathered alpha-cutout fronds swaying in the breeze.',
@@ -366,9 +448,330 @@ export const OBJECT_ITEMS: ObjectItem[] = [
     snippet: `import { buildCartoonPalm } from '../.agents/skills/the-director/assets/examples/cartoon-shorts/island-sea/cartoonPalm';`,
   },
   {
+    id: 'prop_channel_buoy',
+    label: 'Channel Buoy',
+    collection: 'sea',
+    styleId: 'cartoon-shorts',
+    file: 'studio/src/editor/editorProps.ts',
+    category: 'Sea',
+    desc: 'Red and cream striped floating coastal marker buoy with iron cone mast and blinking amber beacon light.',
+    creator: editorPropCreator(
+      'prop_channel_buoy',
+      { lit: true, bob: true },
+      { pos: [2.8, 1.9, 3.2], target: [0, 0.95, 0], fov: 40 },
+    ),
+    statePresets: [
+      { id: 'active', label: 'Blinking', state: { lit: true, bob: true } },
+      { id: 'still', label: 'Static', state: { lit: true, bob: false } },
+      { id: 'off', label: 'Beacon Off', state: { lit: false, bob: true } },
+    ],
+    cam: { pos: [2.8, 1.9, 3.2], target: [0, 0.95, 0], fov: 40 },
+    snippet: `import { buildEditorProp } from './editor/editorProps';\nconst buoy = buildEditorProp('prop_channel_buoy', { lit: true, bob: true });`,
+  },
+  {
+    id: 'prop_seagull',
+    label: 'Cartoon Seagull',
+    collection: 'sea',
+    styleId: 'cartoon-shorts',
+    file: 'studio/src/editor/editorProps.ts',
+    category: 'Sea',
+    desc: 'Articulated coastal seagull with orange beak, dark-tipped flapping wings, and toggleable perched feet.',
+    creator: editorPropCreator(
+      'prop_seagull',
+      { flying: true },
+      { pos: [1.45, 0.92, 1.65], target: [0, 0.42, 0], fov: 40 },
+    ),
+    statePresets: [
+      { id: 'flying', label: 'Soaring', state: { flying: true } },
+      { id: 'perched', label: 'Perched', state: { flying: false } },
+    ],
+    cam: { pos: [1.45, 0.92, 1.65], target: [0, 0.42, 0], fov: 40 },
+    snippet: `import { buildEditorProp } from './editor/editorProps';\nconst gull = buildEditorProp('prop_seagull', { flying: true });`,
+  },
+  {
+    id: 'prop_lantern_post',
+    label: 'Harbor Lantern Post',
+    collection: 'dock',
+    styleId: 'cartoon-shorts',
+    file: 'studio/src/editor/editorProps.ts',
+    category: 'Light',
+    desc: 'Timber dock lamp post with wrought-iron bracket arm and gently swaying warm glowing glass lantern.',
+    creator: editorPropCreator(
+      'prop_lantern_post',
+      { lit: true },
+      { pos: [2.4, 1.85, 2.8], target: [0.15, 1.15, 0], fov: 42 },
+    ),
+    statePresets: [
+      { id: 'lit', label: 'Lit', state: { lit: true } },
+      { id: 'off', label: 'Off', state: { lit: false } },
+    ],
+    cam: { pos: [2.4, 1.85, 2.8], target: [0.15, 1.15, 0], fov: 42 },
+    snippet: `import { buildEditorProp } from './editor/editorProps';\nconst lamp = buildEditorProp('prop_lantern_post', { lit: true });`,
+  },
+  {
+    id: 'prop_sign_board',
+    label: 'Harbor Sign Post',
+    collection: 'dock',
+    styleId: 'cartoon-shorts',
+    file: 'studio/src/editor/editorProps.ts',
+    category: 'Story',
+    desc: 'Painted wooden signpost with customizable bold harbor lettering and coral border.',
+    creator: editorPropCreator(
+      'prop_sign_board',
+      { signText: 'COVE' },
+      { pos: [1.85, 1.45, 2.3], target: [0, 0.9, 0], fov: 40 },
+    ),
+    statePresets: [
+      { id: 'cove', label: 'COVE', state: { signText: 'COVE' } },
+      { id: 'ahoy', label: 'AHOY', state: { signText: 'AHOY' } },
+      { id: 'pier', label: 'PIER 1', state: { signText: 'PIER 1' } },
+    ],
+    cam: { pos: [1.85, 1.45, 2.3], target: [0, 0.9, 0], fov: 40 },
+    snippet: `import { buildEditorProp } from './editor/editorProps';\nconst sign = buildEditorProp('prop_sign_board', { signText: 'COVE' });`,
+  },
+  {
+    id: 'prop_campfire',
+    label: 'Beach Campfire',
+    collection: 'island',
+    styleId: 'cartoon-shorts',
+    file: 'studio/src/editor/editorProps.ts',
+    category: 'Light',
+    desc: 'Eight-stone coastal fire ring with charred logs, glowing ember mound, and crossed cel-shaded flame cards.',
+    creator: editorPropCreator(
+      'prop_campfire',
+      { lit: true },
+      { pos: [1.65, 1.15, 1.85], target: [0, 0.35, 0], fov: 40 },
+    ),
+    statePresets: [
+      { id: 'lit', label: 'Burning', state: { lit: true } },
+      { id: 'out', label: 'Out', state: { lit: false } },
+    ],
+    cam: { pos: [1.65, 1.15, 1.85], target: [0, 0.35, 0], fov: 40 },
+    snippet: `import { buildEditorProp } from './editor/editorProps';\nconst fire = buildEditorProp('prop_campfire', { lit: true });`,
+  },
+  {
+    id: 'prop_tiki_torch',
+    label: 'Tiki Torch',
+    collection: 'island',
+    styleId: 'cartoon-shorts',
+    file: 'studio/src/editor/editorProps.ts',
+    category: 'Light',
+    desc: 'Tall beach torch pole with carved timber cup and flickering cartoon flame.',
+    creator: editorPropCreator(
+      'prop_tiki_torch',
+      { lit: true },
+      { pos: [1.9, 1.5, 2.2], target: [0, 0.95, 0], fov: 42 },
+    ),
+    statePresets: [
+      { id: 'lit', label: 'Lit', state: { lit: true } },
+      { id: 'off', label: 'Off', state: { lit: false } },
+    ],
+    cam: { pos: [1.9, 1.5, 2.2], target: [0, 0.95, 0], fov: 42 },
+    snippet: `import { buildEditorProp } from './editor/editorProps';\nconst torch = buildEditorProp('prop_tiki_torch', { lit: true });`,
+  },
+  {
+    id: 'prop_treasure_chest',
+    label: 'Treasure Chest',
+    collection: 'island',
+    styleId: 'cartoon-shorts',
+    file: 'studio/src/editor/editorProps.ts',
+    category: 'Story',
+    desc: 'Banded wooden treasure chest with brass clasp, hinged rounded lid, and mound of gold coins.',
+    creator: editorPropCreator(
+      'prop_treasure_chest',
+      { open: false },
+      { pos: [1.5, 1.0, 1.65], target: [0, 0.32, 0], fov: 38 },
+    ),
+    statePresets: [
+      { id: 'closed', label: 'Closed', state: { open: false } },
+      { id: 'open', label: 'Open', state: { open: true } },
+    ],
+    cam: { pos: [1.5, 1.0, 1.65], target: [0, 0.32, 0], fov: 38 },
+    snippet: `import { buildEditorProp } from './editor/editorProps';\nconst chest = buildEditorProp('prop_treasure_chest', { open: true });`,
+  },
+  {
+    id: 'prop_supply_crate',
+    label: 'Supply Crate',
+    collection: 'dock',
+    styleId: 'cartoon-shorts',
+    file: 'studio/src/editor/editorProps.ts',
+    category: 'Dock',
+    desc: 'Painted harbor cargo crate with dark timber top and bottom bracing strips.',
+    creator: editorPropCreator(
+      'prop_supply_crate',
+      {},
+      { pos: [1.55, 1.05, 1.65], target: [0, 0.35, 0], fov: 38 },
+    ),
+    statePresets: [],
+    cam: { pos: [1.55, 1.05, 1.65], target: [0, 0.35, 0], fov: 38 },
+    snippet: `import { buildEditorProp } from './editor/editorProps';\nconst crate = buildEditorProp('prop_supply_crate');`,
+  },
+  {
+    id: 'prop_cargo_barrel',
+    label: 'Cargo Barrel',
+    collection: 'dock',
+    styleId: 'cartoon-shorts',
+    file: 'studio/src/editor/editorProps.ts',
+    category: 'Dock',
+    desc: 'Sturdy weathered dock barrel bound with two forged iron hoops.',
+    creator: editorPropCreator(
+      'prop_cargo_barrel',
+      {},
+      { pos: [1.5, 1.0, 1.6], target: [0, 0.42, 0], fov: 38 },
+    ),
+    statePresets: [],
+    cam: { pos: [1.5, 1.0, 1.6], target: [0, 0.42, 0], fov: 38 },
+    snippet: `import { buildEditorProp } from './editor/editorProps';\nconst barrel = buildEditorProp('prop_cargo_barrel');`,
+  },
+  {
+    id: 'prop_life_ring',
+    label: 'Life Ring Stand',
+    collection: 'dock',
+    styleId: 'cartoon-shorts',
+    file: 'studio/src/editor/editorProps.ts',
+    category: 'Dock',
+    desc: 'Red-and-cream striped rescue ring mounted on a weathered wooden harbor post.',
+    creator: editorPropCreator(
+      'prop_life_ring',
+      {},
+      { pos: [1.65, 1.15, 2.05], target: [0, 0.72, 0], fov: 40 },
+    ),
+    statePresets: [],
+    cam: { pos: [1.65, 1.15, 2.05], target: [0, 0.72, 0], fov: 40 },
+    snippet: `import { buildEditorProp } from './editor/editorProps';\nconst ring = buildEditorProp('prop_life_ring');`,
+  },
+  {
+    id: 'prop_rope_coil',
+    label: 'Rope Coil',
+    collection: 'dock',
+    styleId: 'cartoon-shorts',
+    file: 'studio/src/editor/editorProps.ts',
+    category: 'Dock',
+    desc: 'Three-tier stacked hemp mooring rope coil for dressing docks and skiff decks.',
+    creator: editorPropCreator(
+      'prop_rope_coil',
+      {},
+      { pos: [0.95, 0.65, 1.05], target: [0, 0.08, 0], fov: 38 },
+    ),
+    statePresets: [],
+    cam: { pos: [0.95, 0.65, 1.05], target: [0, 0.08, 0], fov: 38 },
+    snippet: `import { buildEditorProp } from './editor/editorProps';\nconst coil = buildEditorProp('prop_rope_coil');`,
+  },
+  {
+    id: 'prop_mooring_bollard',
+    label: 'Mooring Bollard',
+    collection: 'dock',
+    styleId: 'cartoon-shorts',
+    file: 'studio/src/editor/editorProps.ts',
+    category: 'Dock',
+    desc: 'Heavy iron-capped dock piling wrapped with three turns of hemp mooring line.',
+    creator: editorPropCreator(
+      'prop_mooring_bollard',
+      {},
+      { pos: [1.45, 1.05, 1.6], target: [0, 0.54, 0], fov: 38 },
+    ),
+    statePresets: [],
+    cam: { pos: [1.45, 1.05, 1.6], target: [0, 0.54, 0], fov: 38 },
+    snippet: `import { buildEditorProp } from './editor/editorProps';\nconst bollard = buildEditorProp('prop_mooring_bollard');`,
+  },
+  {
+    id: 'prop_coastal_boulder',
+    label: 'Coastal Boulder',
+    collection: 'island',
+    styleId: 'cartoon-shorts',
+    file: 'studio/src/editor/editorProps.ts',
+    category: 'Nature',
+    desc: 'Flat-bottomed sculpted cartoon shoreline boulder matching the island bluff strata.',
+    creator: editorPropCreator(
+      'prop_coastal_boulder',
+      {},
+      { pos: [2.1, 1.3, 2.3], target: [0, 0.42, 0], fov: 38 },
+    ),
+    statePresets: [],
+    cam: { pos: [2.1, 1.3, 2.3], target: [0, 0.42, 0], fov: 38 },
+    snippet: `import { buildEditorProp } from './editor/editorProps';\nconst rock = buildEditorProp('prop_coastal_boulder');`,
+  },
+  {
+    id: 'prop_island_fern',
+    label: 'Tropical Fern Cluster',
+    collection: 'island',
+    styleId: 'cartoon-shorts',
+    file: 'studio/src/editor/editorProps.ts',
+    category: 'Foliage',
+    desc: 'Seven radiating stylized tropical fern fronds with gentle animated wind sway.',
+    creator: editorPropCreator(
+      'prop_island_fern',
+      { wind: 1.0 },
+      { pos: [1.65, 1.1, 1.85], target: [0, 0.28, 0], fov: 38 },
+    ),
+    statePresets: [
+      { id: 'breeze', label: 'Breeze', state: { wind: 1.0 } },
+      { id: 'gust', label: 'Gusty', state: { wind: 2.2 } },
+      { id: 'calm', label: 'Calm', state: { wind: 0.1 } },
+    ],
+    cam: { pos: [1.65, 1.1, 1.85], target: [0, 0.28, 0], fov: 38 },
+    snippet: `import { buildEditorProp } from './editor/editorProps';\nconst fern = buildEditorProp('prop_island_fern', { wind: 1.0 });`,
+  },
+  {
+    id: 'prop_driftwood',
+    label: 'Driftwood Log',
+    collection: 'island',
+    styleId: 'cartoon-shorts',
+    file: 'studio/src/editor/editorProps.ts',
+    category: 'Nature',
+    desc: 'Weathered tapered beach driftwood log with small stub branch.',
+    creator: editorPropCreator(
+      'prop_driftwood',
+      {},
+      { pos: [2.1, 1.1, 2.2], target: [0, 0.18, 0], fov: 38 },
+    ),
+    statePresets: [],
+    cam: { pos: [2.1, 1.1, 2.2], target: [0, 0.18, 0], fov: 38 },
+    snippet: `import { buildEditorProp } from './editor/editorProps';\nconst log = buildEditorProp('prop_driftwood');`,
+  },
+  {
+    id: 'prop_starfish',
+    label: 'Coral Starfish',
+    collection: 'island',
+    styleId: 'cartoon-shorts',
+    file: 'studio/src/editor/editorProps.ts',
+    category: 'Beach',
+    desc: 'Five-armed painted beach starfish in coral or tangerine coastal palettes.',
+    creator: editorPropCreator(
+      'prop_starfish',
+      { color: '#f06348' },
+      { pos: [0.55, 0.55, 0.65], target: [0, 0.03, 0], fov: 38 },
+    ),
+    statePresets: [
+      { id: 'coral', label: 'Coral', state: { color: '#f06348' } },
+      { id: 'tangerine', label: 'Tangerine', state: { color: '#ff8e53' } },
+      { id: 'berry', label: 'Berry', state: { color: '#d84b7a' } },
+    ],
+    cam: { pos: [0.55, 0.55, 0.65], target: [0, 0.03, 0], fov: 38 },
+    snippet: `import { buildEditorProp } from './editor/editorProps';\nconst star = buildEditorProp('prop_starfish', { color: '#f06348' });`,
+  },
+  {
+    id: 'prop_seashell',
+    label: 'Beach Seashell',
+    collection: 'island',
+    styleId: 'cartoon-shorts',
+    file: 'studio/src/editor/editorProps.ts',
+    category: 'Beach',
+    desc: 'Smooth cream sculpted seashell with raised dorsal ridge for shoreline dressing.',
+    creator: editorPropCreator(
+      'prop_seashell',
+      {},
+      { pos: [0.42, 0.36, 0.48], target: [0, 0.05, 0], fov: 38 },
+    ),
+    statePresets: [],
+    cam: { pos: [0.42, 0.36, 0.48], target: [0, 0.05, 0], fov: 38 },
+    snippet: `import { buildEditorProp } from './editor/editorProps';\nconst shell = buildEditorProp('prop_seashell');`,
+  },
+  {
     id: 'calibration_sphere',
     label: 'Calibration Sphere',
     collection: 'core',
+    styleId: 'universal',
     category: 'Utility',
     desc: 'Neutral starter mesh for checking studio lighting, shadows, and camera presets. Replace or extend with your scene objects.',
     creator: (opts) => createCalibrationRig(opts),
@@ -381,6 +784,23 @@ export const OBJECT_ITEMS: ObjectItem[] = [
     snippet: `// Push every new prop/object into OBJECT_ITEMS in src/catalog.ts`,
   },
 ];
+
+/**
+ * Single source of truth joining `OBJECT_ITEMS` metadata (label, category, styleId)
+ * onto the Editor's prop kinds so updating `catalog.ts` reflects immediately in the Editor.
+ */
+export function getSyncedEditorProps() {
+  const byId = new Map(OBJECT_ITEMS.map((item) => [item.id, item]));
+  return EDITOR_PROP_CATALOG.map((entry) => {
+    const cat = byId.get(entry.kind);
+    return {
+      ...entry,
+      label: cat?.label ?? entry.label,
+      category: cat?.category ?? entry.category,
+      styleId: cat?.styleId ?? entry.styleId,
+    };
+  });
+}
 
 /** Register audio previews stored under public/sfx/ (`sfx_*`). */
 export const SFX_ITEMS: SfxItem[] = [];

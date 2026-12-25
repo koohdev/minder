@@ -6,7 +6,7 @@
  *   - Timeline dock (`TimelineDock.tsx`)
  *   - Right Inspector & Character/Prop customizer (`App.tsx`)
  *   - Server-side deterministic MP4 renderer (`/api/render/*` + ffmpeg)
- *   - Disk persistence (`studio/project.json` via `/api/project`)
+ *   - Disk persistence (`studio/projects/<id>.json` via `/api/projects`)
  */
 import type { CharacterSpec, SharedAnimationId, SharedExpressionId, VisemeId } from '../../../.agents/skills/the-director/assets/character/characterTemplate';
 import type { CameraPose, EasingName } from '../../../.agents/skills/the-director/assets/camera/cameraMoves';
@@ -41,7 +41,17 @@ export type EditorPropKind =
   | 'prop_island_rowboat'
   | 'prop_life_ring'
   | 'prop_campfire'
-  | 'prop_coastal_boulder';
+  | 'prop_coastal_boulder'
+  | 'prop_wooden_dock'
+  | 'prop_beach_shack'
+  | 'prop_channel_buoy'
+  | 'prop_seagull'
+  | 'prop_rope_coil'
+  | 'prop_mooring_bollard'
+  | 'prop_island_fern'
+  | 'prop_driftwood'
+  | 'prop_starfish'
+  | 'prop_seashell';
 
 export interface ScenePropInstance {
   uid: string;
@@ -96,6 +106,17 @@ export interface StudioProject {
   props: ScenePropInstance[];
   shots: ShotConfig[];
   annotations: ShotAnnotation[];
+}
+
+export interface ProjectSummary {
+  id: string;
+  title: string;
+  updatedAt: string;
+  fps: 24 | 30;
+  shotCount: number;
+  totalDurationSec: number;
+  actorCount: number;
+  propCount: number;
 }
 
 export interface ShotRange {
@@ -177,19 +198,30 @@ export const EDITOR_PROP_CATALOG: Array<{
   kind: EditorPropKind;
   label: string;
   category: string;
+  styleId: 'cartoon-shorts' | 'universal';
   defaultState: Record<string, any>;
 }> = [
-  { kind: 'prop_treasure_chest', label: 'Treasure Chest', category: 'Story', defaultState: { open: false } },
-  { kind: 'prop_supply_crate', label: 'Supply Crate', category: 'Dock', defaultState: {} },
-  { kind: 'prop_cargo_barrel', label: 'Cargo Barrel', category: 'Dock', defaultState: {} },
-  { kind: 'prop_lantern_post', label: 'Lantern Post', category: 'Light', defaultState: { lit: true } },
-  { kind: 'prop_tiki_torch', label: 'Tiki Torch', category: 'Light', defaultState: { lit: true } },
-  { kind: 'prop_sign_board', label: 'Sign Post', category: 'Story', defaultState: { signText: 'AHOY' } },
-  { kind: 'prop_campfire', label: 'Mini Campfire', category: 'Light', defaultState: { lit: true } },
-  { kind: 'prop_life_ring', label: 'Life Ring Stand', category: 'Dock', defaultState: {} },
-  { kind: 'prop_island_palm', label: 'Coconut Palm', category: 'Foliage', defaultState: { wind: 1.0 } },
-  { kind: 'prop_island_rowboat', label: 'Rowboat', category: 'Vehicle', defaultState: { lanternLit: true, hullColor: '#fff0d4' } },
-  { kind: 'prop_coastal_boulder', label: 'Coastal Rock', category: 'Nature', defaultState: {} },
+  { kind: 'prop_wooden_dock', label: 'Wooden Dock', category: 'Dock', styleId: 'cartoon-shorts', defaultState: { withLantern: true, withSign: true, signText: 'COVE', lit: true } },
+  { kind: 'prop_beach_shack', label: 'Beach Shack', category: 'Building', styleId: 'cartoon-shorts', defaultState: { nightGlow: 1.0 } },
+  { kind: 'prop_channel_buoy', label: 'Channel Buoy', category: 'Sea', styleId: 'cartoon-shorts', defaultState: { lit: true, bob: true } },
+  { kind: 'prop_seagull', label: 'Seagull', category: 'Sea', styleId: 'cartoon-shorts', defaultState: { flying: true } },
+  { kind: 'prop_treasure_chest', label: 'Treasure Chest', category: 'Story', styleId: 'cartoon-shorts', defaultState: { open: false } },
+  { kind: 'prop_supply_crate', label: 'Supply Crate', category: 'Dock', styleId: 'cartoon-shorts', defaultState: {} },
+  { kind: 'prop_cargo_barrel', label: 'Cargo Barrel', category: 'Dock', styleId: 'cartoon-shorts', defaultState: {} },
+  { kind: 'prop_lantern_post', label: 'Lantern Post', category: 'Light', styleId: 'cartoon-shorts', defaultState: { lit: true } },
+  { kind: 'prop_tiki_torch', label: 'Tiki Torch', category: 'Light', styleId: 'cartoon-shorts', defaultState: { lit: true } },
+  { kind: 'prop_sign_board', label: 'Sign Post', category: 'Story', styleId: 'cartoon-shorts', defaultState: { signText: 'AHOY' } },
+  { kind: 'prop_campfire', label: 'Beach Campfire', category: 'Light', styleId: 'cartoon-shorts', defaultState: { lit: true } },
+  { kind: 'prop_life_ring', label: 'Life Ring Stand', category: 'Dock', styleId: 'cartoon-shorts', defaultState: {} },
+  { kind: 'prop_rope_coil', label: 'Rope Coil', category: 'Dock', styleId: 'cartoon-shorts', defaultState: {} },
+  { kind: 'prop_mooring_bollard', label: 'Mooring Bollard', category: 'Dock', styleId: 'cartoon-shorts', defaultState: {} },
+  { kind: 'prop_island_palm', label: 'Coconut Palm', category: 'Foliage', styleId: 'cartoon-shorts', defaultState: { wind: 1.0 } },
+  { kind: 'prop_island_fern', label: 'Fern Cluster', category: 'Foliage', styleId: 'cartoon-shorts', defaultState: { wind: 1.0 } },
+  { kind: 'prop_island_rowboat', label: 'Rowboat', category: 'Vehicle', styleId: 'cartoon-shorts', defaultState: { lanternLit: true, hullColor: '#fff0d4' } },
+  { kind: 'prop_coastal_boulder', label: 'Coastal Boulder', category: 'Nature', styleId: 'cartoon-shorts', defaultState: {} },
+  { kind: 'prop_driftwood', label: 'Driftwood Log', category: 'Nature', styleId: 'cartoon-shorts', defaultState: {} },
+  { kind: 'prop_starfish', label: 'Starfish', category: 'Beach', styleId: 'cartoon-shorts', defaultState: { color: '#f06348' } },
+  { kind: 'prop_seashell', label: 'Seashell', category: 'Beach', styleId: 'cartoon-shorts', defaultState: {} },
 ];
 
 export const CAMERA_MOVE_OPTIONS: Array<{ id: CameraMoveKind; label: string }> = [
@@ -481,6 +513,92 @@ export function createDefaultProject(): StudioProject {
       },
     ],
     annotations: [],
+  };
+}
+
+export function slugifyProjectId(title: string): string {
+  const base = title
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 32) || 'movie';
+  return `${base}-${Date.now().toString(36).slice(-4)}${Math.random().toString(36).slice(2, 4)}`;
+}
+
+export function createNewProject(
+  title: string,
+  template: 'blank' | 'sample' = 'blank',
+): StudioProject {
+  const cleanTitle = title.trim() || 'Untitled Movie';
+  const now = new Date().toISOString();
+  const id = slugifyProjectId(cleanTitle);
+
+  if (template === 'sample') {
+    const sample = createDefaultProject();
+    return {
+      ...sample,
+      id,
+      title: cleanTitle,
+      updatedAt: now,
+      annotations: [],
+    };
+  }
+
+  return {
+    version: 1,
+    id,
+    title: cleanTitle,
+    updatedAt: now,
+    fps: 30,
+    actors: [
+      {
+        uid: `actor_${Date.now().toString(36)}`,
+        presetId: CHARACTER_PRESETS[0].id,
+        spec: cloneSpec(CHARACTER_PRESETS[0]),
+        pos: [0.0, 0.72, 2.2],
+        rotY: 0.15,
+        scale: 1.0,
+        snapToGround: true,
+        defaultMove: 'idle',
+        defaultExpression: 'happy',
+        defaultViseme: 'closed',
+      },
+    ],
+    props: [],
+    shots: [
+      {
+        id: `shot_${Date.now().toString(36)}`,
+        act: 'hook',
+        title: '1. Opening Scene',
+        locationId: 'loc_cartoon_island_sea',
+        mood: 'GoldenHour',
+        durationMs: 3500,
+        cameraMove: 'pushIn',
+        easing: 'smooth-cinematic',
+        camStart: { pos: [4.2, 3.2, 11.8], target: [0, 1.4, 1.8], fov: 85 },
+        camEnd: { pos: [2.4, 2.3, 8.2], target: [0, 1.4, 2.0], fov: 80 },
+        driftAmount: 0.3,
+        vo: '',
+        speaker: 'narrator',
+        showCaptions: true,
+        actorOverrides: {},
+      },
+    ],
+    annotations: [],
+  };
+}
+
+export function summarizeProject(project: StudioProject): ProjectSummary {
+  const { totalSec } = computeShotRanges(project.shots, project.fps);
+  return {
+    id: project.id,
+    title: project.title,
+    updatedAt: project.updatedAt,
+    fps: project.fps,
+    shotCount: project.shots.length,
+    totalDurationSec: Number(totalSec.toFixed(1)),
+    actorCount: project.actors.length,
+    propCount: project.props.length,
   };
 }
 

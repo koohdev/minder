@@ -9,16 +9,18 @@ import {
   RiArrowGoBackLine,
   RiArrowGoForwardLine,
   RiRestartLine,
+  RiCheckLine,
+  RiErrorWarningLine,
+  RiLoader4Line,
 } from '@remixicon/react';
 import { cx } from '@/utils/cx';
 import { Slider } from '@/components/base/slider/slider';
 import { Switch } from '@/components/base/switch/switch';
-import { EXPRESSIONS, LIGHT_MOODS, MOVE_NAMES, VISEMES } from '../catalog';
+import { ASSET_STYLES, CHARACTER_ITEMS, EXPRESSIONS, getSyncedEditorProps, LIGHT_MOODS, MOVE_NAMES, VISEMES } from '../catalog';
 import {
   ACCESSORY_OPTIONS,
   CAMERA_MOVE_OPTIONS,
   CHARACTER_PRESETS,
-  EDITOR_PROP_CATALOG,
   EYEWEAR_OPTIONS,
   HAIR_STYLE_OPTIONS,
   HAND_PROP_OPTIONS,
@@ -37,19 +39,19 @@ import type { SelectionRef } from './VideoEditorViewport';
 import type { LightMood } from '../styleProfile';
 
 const PILL =
-  'border-0 outline-none ring-0 cursor-pointer transition-all duration-150 ease-out active:scale-[0.98] rounded-lg h-7 px-2 inline-flex items-center justify-center text-[11px] font-medium';
+  'border-0 outline-none cursor-pointer transition-all duration-150 ease-out active:scale-[0.98] rounded-lg h-9 lg:h-7 px-2 inline-flex items-center justify-center text-xs lg:text-[11px] font-medium whitespace-nowrap focus-visible:ring-2 focus-visible:ring-accent-500 focus-visible:ring-offset-1 focus-visible:ring-offset-background-secondary-default';
 
 function Swatch({ label, value, onChange }: { label: string; value: string; onChange: (hex: string) => void }) {
   return (
-    <label className="flex items-center justify-between gap-2 rounded-lg bg-background-primary-default px-2 h-7 cursor-pointer">
-      <span className="text-[11px] text-text-secondary truncate">{label}</span>
+    <label className="flex items-center justify-between gap-2 rounded-lg bg-background-primary-default px-2.5 h-9 lg:h-7 cursor-pointer focus-within:ring-2 focus-within:ring-accent-500">
+      <span className="text-xs lg:text-[11px] text-text-secondary truncate">{label}</span>
       <span className="flex items-center gap-1.5 shrink-0">
-        <span className="text-[10px] font-mono text-text-secondary uppercase">{value}</span>
+        <span className="text-[10px] font-mono tabular-nums text-text-secondary uppercase">{value}</span>
         <input
           type="color"
           value={/^#[0-9a-fA-F]{6}$/.test(value) ? value : '#888888'}
           onChange={(e) => onChange(e.target.value)}
-          className="size-4 border-0 outline-none ring-0 p-0 bg-transparent cursor-pointer rounded-full overflow-hidden"
+          className="size-5 lg:size-4 border-0 outline-none p-0 bg-transparent cursor-pointer rounded-full overflow-hidden"
         />
       </span>
     </label>
@@ -69,25 +71,27 @@ function GridChoice<T extends string>({
   cols?: number;
   onChange: (next: T) => void;
 }) {
-  const cls = cols === 4 ? 'grid-cols-4' : cols === 2 ? 'grid-cols-2' : 'grid-cols-3';
+  const cls = cols === 4 ? 'grid-cols-2 sm:grid-cols-4' : cols === 2 ? 'grid-cols-2' : 'grid-cols-3';
   return (
     <div className="flex flex-col gap-1">
-      <span className="text-[11px] font-medium text-text-secondary">{label}</span>
+      <span className="text-xs lg:text-[11px] font-medium text-text-secondary">{label}</span>
       <div className={cx('grid gap-1', cls)}>
         {options.map((opt) => (
           <button
             key={opt.id}
             type="button"
+            title={opt.label}
+            aria-pressed={value === opt.id}
             onClick={() => onChange(opt.id)}
             className={cx(
               PILL,
-              'truncate',
+              'min-w-0 truncate',
               value === opt.id
                 ? 'bg-background-primary-hover text-text-primary'
                 : 'bg-background-primary-default text-text-secondary hover:text-text-primary',
             )}
           >
-            {opt.label}
+            <span className="truncate">{opt.label}</span>
           </button>
         ))}
       </div>
@@ -106,6 +110,8 @@ export interface EditorInspectorProps {
   onUndo: () => void;
   onRedo: () => void;
   onResetSample: () => void;
+  onNewMovie: () => void;
+  onDuplicateMovie: () => void;
   onUpdateProjectTitle: (title: string) => void;
   onUpdateShot: (shotId: string, updater: (shot: ShotConfig) => ShotConfig) => void;
   onCaptureCam: (slot: 'start' | 'end') => void;
@@ -147,23 +153,32 @@ export function EditorInspector(props: EditorInspectorProps) {
             Project
           </span>
           <span
+            aria-live="polite"
             className={cx(
-              'rounded-md px-1.5 py-0.5 text-[10px] font-medium',
+              'inline-flex items-center gap-1 text-[11px] font-medium whitespace-nowrap',
               props.saveStatus === 'saved'
-                ? 'bg-emerald-500/20 text-emerald-300'
+                ? 'text-text-secondary'
                 : props.saveStatus === 'saving'
-                  ? 'bg-amber-500/20 text-amber-300'
-                  : 'bg-red-500/20 text-red-300',
+                  ? 'text-amber-300'
+                  : 'text-red-400',
             )}
           >
-            {props.saveStatus === 'saved' ? 'Saved to disk' : props.saveStatus === 'saving' ? 'Saving...' : 'Save err'}
+            {props.saveStatus === 'saved' ? (
+              <RiCheckLine className="size-3.5 text-emerald-400" />
+            ) : props.saveStatus === 'saving' ? (
+              <RiLoader4Line className="size-3.5 animate-spin" />
+            ) : (
+              <RiErrorWarningLine className="size-3.5" />
+            )}
+            {props.saveStatus === 'saved' ? 'Saved' : props.saveStatus === 'saving' ? 'Saving…' : 'Save error'}
           </span>
         </div>
         <input
           type="text"
+          aria-label="Project title"
           value={project.title}
           onChange={(e) => props.onUpdateProjectTitle(e.target.value)}
-          className="h-8 rounded-lg bg-background-primary-default px-2.5 text-[12px] text-text-primary border-0 outline-none ring-0"
+          className="h-10 lg:h-8 rounded-lg bg-background-primary-default px-2.5 text-xs text-text-primary border-0 outline-none focus-visible:ring-2 focus-visible:ring-accent-500"
         />
         <div className="grid grid-cols-3 gap-1">
           <button
@@ -185,10 +200,26 @@ export function EditorInspector(props: EditorInspectorProps) {
           <button
             type="button"
             onClick={props.onResetSample}
-            title="Reset back to sample video"
+            title="Reset this movie to the sample video"
             className={cx(PILL, 'gap-1 bg-background-primary-default text-text-secondary hover:text-text-primary')}
           >
             <RiRestartLine className="size-3.5" /> Reset
+          </button>
+        </div>
+        <div className="grid grid-cols-2 gap-1">
+          <button
+            type="button"
+            onClick={props.onNewMovie}
+            className={cx(PILL, 'gap-1 bg-background-primary-default text-text-primary hover:bg-background-primary-hover')}
+          >
+            <RiAddLine className="size-3.5" /> New Movie
+          </button>
+          <button
+            type="button"
+            onClick={props.onDuplicateMovie}
+            className={cx(PILL, 'gap-1 bg-background-primary-default text-text-secondary hover:text-text-primary')}
+          >
+            <RiFileCopyLine className="size-3.5" /> Duplicate
           </button>
         </div>
       </section>
@@ -205,21 +236,40 @@ export function EditorInspector(props: EditorInspectorProps) {
               <button
                 type="button"
                 title="Duplicate character"
+                aria-label="Duplicate character"
                 onClick={() => props.onDuplicateEntity({ type: 'actor', uid: selActor.uid })}
-                className={cx(PILL, 'size-7 px-0 bg-background-primary-default text-text-secondary hover:text-text-primary')}
+                className={cx(PILL, 'size-9 lg:size-7 px-0 bg-background-primary-default text-text-secondary hover:text-text-primary')}
               >
                 <RiFileCopyLine className="size-3.5" />
               </button>
               <button
                 type="button"
                 title="Delete character"
+                aria-label="Delete character"
                 onClick={() => props.onDeleteEntity({ type: 'actor', uid: selActor.uid })}
-                className={cx(PILL, 'size-7 px-0 bg-background-primary-default text-text-secondary hover:text-red-400')}
+                className={cx(PILL, 'size-9 lg:size-7 px-0 bg-background-primary-default text-text-secondary hover:text-red-400')}
               >
                 <RiDeleteBinLine className="size-3.5" />
               </button>
             </div>
           </div>
+
+          {(() => {
+            const actorCatalog = CHARACTER_ITEMS.find((c) => c.id === selActor.presetId);
+            const st = ASSET_STYLES[actorCatalog?.styleId ?? 'cartoon-shorts'];
+            return (
+              <div className="flex items-center justify-between gap-2 rounded-lg bg-background-primary-default px-2.5 py-1.5 text-[11px]">
+                <span className="text-text-tertiary">Origin style</span>
+                <span className="inline-flex items-center gap-1.5 font-medium text-text-primary">
+                  <span
+                    className="size-2 rounded-full shrink-0"
+                    style={{ backgroundColor: st.color }}
+                  />
+                  {st.label}
+                </span>
+              </div>
+            );
+          })()}
 
           <GridChoice
             label="Swap Character Preset"
@@ -229,8 +279,8 @@ export function EditorInspector(props: EditorInspectorProps) {
             onChange={(id) => props.onSwapActorPreset(selActor.uid, id)}
           />
 
-          <div className="flex flex-col gap-1.5 rounded-lg bg-background-primary-default/50 p-2">
-            <span className="text-[11px] font-semibold text-text-primary">Position &amp; Scale (or drag in 3D!)</span>
+          <div className="flex flex-col gap-2 border-t border-separator-border pt-2.5">
+            <span className="text-xs lg:text-[11px] font-semibold text-text-primary">Position &amp; Scale</span>
             <Slider
               label="X (Left / Right)"
               minValue={-6}
@@ -530,29 +580,52 @@ export function EditorInspector(props: EditorInspectorProps) {
               <button
                 type="button"
                 title="Duplicate prop"
+                aria-label="Duplicate prop"
                 onClick={() => props.onDuplicateEntity({ type: 'prop', uid: selProp.uid })}
-                className={cx(PILL, 'size-7 px-0 bg-background-primary-default text-text-secondary hover:text-text-primary')}
+                className={cx(PILL, 'size-9 lg:size-7 px-0 bg-background-primary-default text-text-secondary hover:text-text-primary')}
               >
                 <RiFileCopyLine className="size-3.5" />
               </button>
               <button
                 type="button"
                 title="Delete prop"
+                aria-label="Delete prop"
                 onClick={() => props.onDeleteEntity({ type: 'prop', uid: selProp.uid })}
-                className={cx(PILL, 'size-7 px-0 bg-background-primary-default text-text-secondary hover:text-red-400')}
+                className={cx(PILL, 'size-9 lg:size-7 px-0 bg-background-primary-default text-text-secondary hover:text-red-400')}
               >
                 <RiDeleteBinLine className="size-3.5" />
               </button>
             </div>
           </div>
 
-          <GridChoice
-            label="Swap Object With"
-            value={selProp.kind}
-            options={EDITOR_PROP_CATALOG.map((p) => ({ id: p.kind, label: p.label.split(' ').slice(-1)[0] }))}
-            cols={3}
-            onChange={(kind) => props.onSwapPropKind(selProp.uid, kind)}
-          />
+          {(() => {
+            const syncedProps = getSyncedEditorProps();
+            const propMeta = syncedProps.find((p) => p.kind === selProp.kind);
+            const st = ASSET_STYLES[propMeta?.styleId ?? 'cartoon-shorts'];
+            return (
+              <>
+                <div className="flex items-center justify-between gap-2 rounded-lg bg-background-primary-default px-2.5 py-1.5 text-[11px]">
+                  <span className="text-text-tertiary">Origin style</span>
+                  <span className="inline-flex items-center gap-1.5 font-medium text-text-primary">
+                    <span
+                      className="size-2 rounded-full shrink-0"
+                      style={{ backgroundColor: st.color }}
+                    />
+                    {st.label}
+                    {propMeta?.category ? <span className="text-text-tertiary font-normal">· {propMeta.category}</span> : null}
+                  </span>
+                </div>
+
+                <GridChoice
+                  label="Swap Object With"
+                  value={selProp.kind}
+                  options={syncedProps.map((p) => ({ id: p.kind, label: p.label }))}
+                  cols={2}
+                  onChange={(kind) => props.onSwapPropKind(selProp.uid, kind)}
+                />
+              </>
+            );
+          })()}
 
           {selProp.kind === 'prop_treasure_chest' && (
             <Switch
@@ -565,7 +638,7 @@ export function EditorInspector(props: EditorInspectorProps) {
               <span className="text-[11px] text-text-secondary">Chest Open</span>
             </Switch>
           )}
-          {(selProp.kind === 'prop_lantern_post' || selProp.kind === 'prop_tiki_torch' || selProp.kind === 'prop_campfire' || selProp.kind === 'prop_island_rowboat') && (
+          {(selProp.kind === 'prop_lantern_post' || selProp.kind === 'prop_tiki_torch' || selProp.kind === 'prop_campfire' || selProp.kind === 'prop_island_rowboat' || selProp.kind === 'prop_channel_buoy' || selProp.kind === 'prop_wooden_dock') && (
             <Switch
               size="sm"
               isSelected={Boolean(selProp.kind === 'prop_island_rowboat' ? selProp.state.lanternLit : selProp.state.lit)}
@@ -576,23 +649,108 @@ export function EditorInspector(props: EditorInspectorProps) {
                 }))
               }
             >
-              <span className="text-[11px] text-text-secondary">Flame / Lantern Lit</span>
+              <span className="text-[11px] text-text-secondary">
+                {selProp.kind === 'prop_channel_buoy' ? 'Beacon Lit' : 'Flame / Lantern Lit'}
+              </span>
             </Switch>
           )}
-          {selProp.kind === 'prop_sign_board' && (
+          {selProp.kind === 'prop_wooden_dock' && (
+            <>
+              <Switch
+                size="sm"
+                isSelected={selProp.state.withLantern !== false}
+                onChange={(withLantern) =>
+                  props.onUpdateProp(selProp.uid, (p) => ({ ...p, state: { ...p.state, withLantern } }))
+                }
+              >
+                <span className="text-[11px] text-text-secondary">Include Lantern Post</span>
+              </Switch>
+              <Switch
+                size="sm"
+                isSelected={selProp.state.withSign !== false}
+                onChange={(withSign) =>
+                  props.onUpdateProp(selProp.uid, (p) => ({ ...p, state: { ...p.state, withSign } }))
+                }
+              >
+                <span className="text-[11px] text-text-secondary">Include Harbor Sign</span>
+              </Switch>
+            </>
+          )}
+          {selProp.kind === 'prop_beach_shack' && (
+            <Slider
+              label="Window Glow"
+              minValue={0}
+              maxValue={2.5}
+              step={0.1}
+              value={Number(selProp.state.nightGlow ?? 1.0)}
+              onChange={(v) =>
+                props.onUpdateProp(selProp.uid, (p) => ({
+                  ...p,
+                  state: { ...p.state, nightGlow: Array.isArray(v) ? v[0] : v },
+                }))
+              }
+            />
+          )}
+          {selProp.kind === 'prop_channel_buoy' && (
+            <Switch
+              size="sm"
+              isSelected={selProp.state.bob !== false}
+              onChange={(bob) =>
+                props.onUpdateProp(selProp.uid, (p) => ({ ...p, state: { ...p.state, bob } }))
+              }
+            >
+              <span className="text-[11px] text-text-secondary">Gentle Wave Bobbing</span>
+            </Switch>
+          )}
+          {selProp.kind === 'prop_seagull' && (
+            <Switch
+              size="sm"
+              isSelected={selProp.state.flying !== false}
+              onChange={(flying) =>
+                props.onUpdateProp(selProp.uid, (p) => ({ ...p, state: { ...p.state, flying } }))
+              }
+            >
+              <span className="text-[11px] text-text-secondary">Soaring (Flapping Wings)</span>
+            </Switch>
+          )}
+          {(selProp.kind === 'prop_island_palm' || selProp.kind === 'prop_island_fern') && (
+            <Slider
+              label="Wind Sway"
+              minValue={0}
+              maxValue={2.5}
+              step={0.1}
+              value={Number(selProp.state.wind ?? 1.0)}
+              onChange={(v) =>
+                props.onUpdateProp(selProp.uid, (p) => ({
+                  ...p,
+                  state: { ...p.state, wind: Array.isArray(v) ? v[0] : v },
+                }))
+              }
+            />
+          )}
+          {selProp.kind === 'prop_starfish' && (
+            <Swatch
+              label="Starfish Color"
+              value={String(selProp.state.color ?? '#f06348')}
+              onChange={(color) =>
+                props.onUpdateProp(selProp.uid, (p) => ({ ...p, state: { ...p.state, color } }))
+              }
+            />
+          )}
+          {(selProp.kind === 'prop_sign_board' || (selProp.kind === 'prop_wooden_dock' && selProp.state.withSign !== false)) && (
             <div className="flex flex-col gap-1">
               <span className="text-[11px] font-medium text-text-secondary">Sign Text</span>
               <input
                 type="text"
                 maxLength={14}
-                value={String(selProp.state.signText ?? 'AHOY')}
+                value={String(selProp.state.signText ?? (selProp.kind === 'prop_wooden_dock' ? 'COVE' : 'AHOY'))}
                 onChange={(e) =>
                   props.onUpdateProp(selProp.uid, (p) => ({
                     ...p,
                     state: { ...p.state, signText: e.target.value.toUpperCase() },
                   }))
                 }
-                className="h-7 rounded-lg bg-background-primary-default px-2 text-[11px] text-text-primary border-0 outline-none ring-0"
+                className="h-9 lg:h-7 rounded-lg bg-background-primary-default px-2 text-xs lg:text-[11px] text-text-primary border-0 outline-none focus-visible:ring-2 focus-visible:ring-accent-500"
               />
             </div>
           )}
@@ -678,9 +836,10 @@ export function EditorInspector(props: EditorInspectorProps) {
         </span>
         <input
           type="text"
+          aria-label="Shot title"
           value={activeShot.title}
           onChange={(e) => props.onUpdateShot(activeShot.id, (s) => ({ ...s, title: e.target.value }))}
-          className="h-7 rounded-lg bg-background-primary-default px-2 text-[11px] text-text-primary border-0 outline-none ring-0"
+          className="h-9 lg:h-7 rounded-lg bg-background-primary-default px-2 text-xs lg:text-[11px] text-text-primary border-0 outline-none focus-visible:ring-2 focus-visible:ring-accent-500"
         />
         <GridChoice
           label="Location"
@@ -753,9 +912,10 @@ export function EditorInspector(props: EditorInspectorProps) {
           <span className="text-[11px] font-medium text-text-secondary">VO / Caption Line</span>
           <textarea
             rows={2}
+            aria-label="Voiceover or caption line"
             value={activeShot.vo}
             onChange={(e) => props.onUpdateShot(activeShot.id, (s) => ({ ...s, vo: e.target.value }))}
-            className="rounded-lg bg-background-primary-default p-2 text-[11px] text-text-primary border-0 outline-none ring-0 resize-none"
+            className="rounded-lg bg-background-primary-default p-2 text-xs lg:text-[11px] text-text-primary border-0 outline-none focus-visible:ring-2 focus-visible:ring-accent-500 resize-none"
           />
         </div>
         <GridChoice

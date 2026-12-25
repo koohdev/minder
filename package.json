@@ -1,0 +1,19 @@
+{
+  "name": "minder-studio",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "workspaces": [
+    "studio"
+  ],
+  "scripts": {
+    "dev": "npm run dev --workspace=director-object-studio",
+    "build": "npm run build --workspace=director-object-studio",
+    "preview": "npm run preview --workspace=director-object-studio",
+    "lint": "npm run typecheck --workspace=director-object-studio",
+    "typecheck": "npm run typecheck --workspace=director-object-studio"
+  },
+  "dependencies": {
+    "three": "0.169.0"
+  }
+}

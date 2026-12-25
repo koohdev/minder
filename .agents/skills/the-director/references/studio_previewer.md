@@ -7,6 +7,19 @@ Self-contained BoardUI + Three.js previewer for inspecting props, worlds, shader
 2. Register it in `studio/src/catalog.ts` under `OBJECT_ITEMS` (`prop_*`), `WORLD_ITEMS` (`loc_*`), `CHARACTER_ITEMS` (`char_*` / `npc_*`), or `SFX_ITEMS` (`sfx_*`, `'audio'` tab).
 3. Inspect grounding (`minY ~ 0`), triangle/draw-call counts, lighting mood, camera presets, and cast lineup before wiring into Remotion.
 
+## Mandatory Rule: Register Every New Movie in the Video Editor
+The Studio Video Editor manages a **multi-movie library**, not a single project. Whenever you create a new movie or short:
+1. Generate it directly from your plan with `node .agents/skills/the-director/scripts/scaffold_movie.mjs --plan=shorts/<slug>/PRODUCTION.md --title="<Title>"` **or** save a valid `StudioProject` JSON (`studio/src/editor/projectSchema.ts`) to **`studio/projects/<id>.json`** (or call `POST /api/projects` / **Editor → Movies → + New**).
+2. Validate all movies with `node .agents/skills/the-director/scripts/director_check.mjs --projects=studio/projects --catalog=studio/src/catalog.ts`.
+3. Verify it appears in the **Movies** list in the Editor left sidebar and opens cleanly.
+
+Multi-movie Vite API endpoints (served by `studio/vite.config.ts`):
+- `GET /api/projects` — list all movies (`{ projects: ProjectSummary[] }`, sorted by `updatedAt` desc; auto-migrates legacy `studio/project.json` if `studio/projects/` is empty).
+- `POST /api/projects` — create/register a new movie (`{ ok, project, summary }`).
+- `GET /api/projects/:id` — load a movie (`{ exists, project }`).
+- `PUT /api/projects/:id` — save/update a movie (`{ ok, savedAt, summary }`; writes exclusively to `studio/projects/<id>.json`).
+- `DELETE /api/projects/:id` — delete a movie (`{ ok, deletedId }`).
+
 ## Setup & Run (Windows PowerShell)
 Keep Studio as a **separate sub-app** — Studio uses React 19, while typical Remotion projects use React 18, so never merge `studio/package.json` into the project root `package.json`.
 

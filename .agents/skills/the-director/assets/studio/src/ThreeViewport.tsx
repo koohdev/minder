@@ -1,6 +1,6 @@
 import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 'react';
 import * as THREE from 'three';
-import { OrbitControls } from '../vendor/three/jsm/controls/OrbitControls.js';
+import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { createStage } from './stage.js';
 import {
   WORLD_ITEMS,
@@ -175,6 +175,7 @@ export const ThreeViewport = forwardRef<ViewportInspectHandle, ViewportProps>(
       activeTab: TabKey;
       animTime: number;
       playing: boolean;
+      activeMood: string;
       styleProfile?: StyleProfile;
       defaultCam?: CameraViewSpec;
       boundsCenter: THREE.Vector3;
@@ -190,11 +191,14 @@ export const ThreeViewport = forwardRef<ViewportInspectHandle, ViewportProps>(
         ? stepTimeByCadence(rt.animTime, fps, sp.animation.cadence)
         : rt.animTime;
       setShimFrame(Math.floor(evalTime * fps + 1e-6));
+      const worldStyle = sp && rt.activeMood
+        ? ({ ...sp, lighting: { ...sp.lighting, mood: rt.activeMood } } as StyleProfile)
+        : sp;
       try {
         rt.scene.userData.camera = rt.camera;
-        if (rt.activeWorld?.update) rt.activeWorld.update(evalTime, dt, rt.camera, sp);
+        if (rt.activeWorld?.update) rt.activeWorld.update(evalTime, dt, rt.camera, worldStyle);
         for (const c of rt.activeChars) c?.update?.(evalTime, dt, rt.camera.position);
-        if (rt.activeProp?.update) rt.activeProp.update(evalTime, dt, sp);
+        if (rt.activeProp?.update) rt.activeProp.update(evalTime, dt, worldStyle);
       } catch {
         // Keep render loop alive even if an individual asset update throws
       }
@@ -211,6 +215,13 @@ export const ThreeViewport = forwardRef<ViewportInspectHandle, ViewportProps>(
         rt.styleProfile?.camera.defaultFov,
       );
       rt.camera.fov = cam.fov;
+      if (tab === 'worlds') {
+        rt.camera.near = rt.defaultCam?.near ?? 0.25;
+        rt.camera.far = rt.defaultCam?.far ?? 6500;
+      } else {
+        rt.camera.near = rt.defaultCam?.near ?? 0.08;
+        rt.camera.far = rt.defaultCam?.far ?? 120;
+      }
       rt.camera.position.copy(cam.pos);
       rt.camera.updateProjectionMatrix();
       rt.controls.target.copy(cam.target);
@@ -270,7 +281,7 @@ export const ThreeViewport = forwardRef<ViewportInspectHandle, ViewportProps>(
       if (!el) return;
 
       const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false, powerPreference: 'high-performance' });
-      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
       renderer.setSize(el.clientWidth || 800, el.clientHeight || 600);
       renderer.shadowMap.enabled = true;
       renderer.shadowMap.type = THREE.PCFShadowMap; // r187 removed PCFSoftShadowMap
@@ -291,7 +302,7 @@ export const ThreeViewport = forwardRef<ViewportInspectHandle, ViewportProps>(
       controls.target.set(0, 0.75, 0);
       controls.update();
 
-      const stage = createStage(scene, renderer);
+      const stage = createStage(scene, renderer, { shadowMapSize: 1024 });
 
       const plinthGroup = new THREE.Group();
       plinthGroup.name = 'StudioPlinthGroup';
@@ -338,6 +349,7 @@ export const ThreeViewport = forwardRef<ViewportInspectHandle, ViewportProps>(
         activeTab: props.tab,
         animTime: 0,
         playing: props.playing,
+        activeMood: props.mood || 'GoldenHour',
         styleProfile: props.styleProfile,
         defaultCam: undefined as CameraViewSpec | undefined,
         boundsCenter: new THREE.Vector3(0, 0.75, 0),
@@ -362,6 +374,10 @@ export const ThreeViewport = forwardRef<ViewportInspectHandle, ViewportProps>(
       let raf = 0;
       const tick = (now: number) => {
         raf = requestAnimationFrame(tick);
+        if (document.hidden) {
+          last = now;
+          return;
+        }
         const dt = Math.min(0.05, Math.max(0, (now - last) / 1000));
         last = now;
         if (rt.playing) {
@@ -405,11 +421,16 @@ export const ThreeViewport = forwardRef<ViewportInspectHandle, ViewportProps>(
       const rt = runtimeRef.current;
       if (!rt) return;
       rt.styleProfile = props.styleProfile;
+      rt.activeMood = props.mood || props.styleProfile?.lighting.mood || 'GoldenHour';
       if (props.styleProfile) {
         const { width, height } = getAspectDimensions(props.styleProfile.camera.aspect);
         setShimVideoConfig({ fps: props.styleProfile.animation.targetFps, width, height });
         rt.renderer.toneMapping = resolveToneMapping(props.styleProfile.lighting.toneMapping);
-        applyStyleToObjectTree(rt.assetGroup, props.styleProfile, props.tab);
+        applyStyleToObjectTree(
+          rt.assetGroup,
+          props.styleProfile,
+          props.tab === 'editor' ? 'worlds' : props.tab,
+        );
         if (!rt.playing) {
           evaluateCurrentPose(rt, 0);
         }
@@ -465,11 +486,23 @@ export const ThreeViewport = forwardRef<ViewportInspectHandle, ViewportProps>(
               const box = computeContentBounds(w.group);
               const size = new THREE.Vector3();
               box.getSize(size);
-              rt.boundsCenter.set(0, 1.0, -0.4);
+              if (rt.defaultCam?.target) {
+                rt.boundsCenter.set(...rt.defaultCam.target);
+              } else {
+                rt.boundsCenter.set(0, 1.0, -0.4);
+              }
               rt.boundsSize.copy(size);
-              rt.boundsRadius = Math.max(1.8, Math.min(4.2, Math.max(size.x, size.y) * 0.42));
-              rt.stage.applyMood(props.mood || item.mood, {
-                target: [0, 1.0, -0.4],
+              if (rt.defaultCam?.pos && rt.defaultCam?.target) {
+                const dist = new THREE.Vector3(...rt.defaultCam.pos).distanceTo(
+                  new THREE.Vector3(...rt.defaultCam.target),
+                );
+                rt.boundsRadius = Math.max(2.4, Math.min(28, dist * 0.68));
+              } else {
+                rt.boundsRadius = Math.max(1.8, Math.min(8.0, Math.max(size.x, size.y) * 0.42));
+              }
+              rt.activeMood = props.mood || item.mood;
+              rt.stage.applyMood(rt.activeMood, {
+                target: [rt.boundsCenter.x, rt.boundsCenter.y, rt.boundsCenter.z],
                 exposureOffset: props.styleProfile?.lighting.exposureOffset ?? 0,
                 fogScale: props.styleProfile?.lighting.fogScale ?? 1,
               });
@@ -634,8 +667,12 @@ export const ThreeViewport = forwardRef<ViewportInspectHandle, ViewportProps>(
     }
 
     return (
-      <div ref={frameRef} className="relative w-full h-full overflow-hidden bg-background-full">
-        <div ref={mountRef} className="w-full h-full" style={gradeFilter ? { filter: gradeFilter } : undefined} />
+      <div className="w-full h-full p-3 bg-background-full">
+        <div
+          ref={frameRef}
+          className="relative w-full h-full overflow-hidden rounded-[20px] bg-background-secondary-default shadow-md"
+        >
+          <div ref={mountRef} className="w-full h-full" style={gradeFilter ? { filter: gradeFilter } : undefined} />
         {sp && sp.post.vignette > 0.01 && (
           <div
             aria-hidden
@@ -680,6 +717,7 @@ export const ThreeViewport = forwardRef<ViewportInspectHandle, ViewportProps>(
             Failed to render asset: <span className="text-text-secondary">{loadError}</span>
           </div>
         )}
+        </div>
       </div>
     );
   },

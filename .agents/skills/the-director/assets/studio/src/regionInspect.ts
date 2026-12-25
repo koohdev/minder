@@ -192,10 +192,10 @@ export function inspectThreeRegion(
   let totalHits = 0;
 
   for (let iy = 0; iy < gridN; iy++) {
-    const ty = gridN === 1 ? 0.5 : (iy + 0.5) / gridN;
+    const ty = (iy + 0.5) / gridN;
     const sy = y0 + (y1 - y0) * ty;
     for (let ix = 0; ix < gridN; ix++) {
-      const tx = gridN === 1 ? 0.5 : (ix + 0.5) / gridN;
+      const tx = (ix + 0.5) / gridN;
       const sx = x0 + (x1 - x0) * tx;
 
       ndc.set(sx * 2 - 1, -(sy * 2 - 1));

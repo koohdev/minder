@@ -11,6 +11,7 @@ import {
   RiDeleteBinLine,
   RiDownloadLine,
   RiFileCopyLine,
+  RiFilmLine,
   RiGlobalLine,
   RiGridLine,
   RiLayoutLeftLine,
@@ -35,6 +36,25 @@ import { Slider } from '@/components/base/slider/slider';
 import { Switch } from '@/components/base/switch/switch';
 import { ThreeViewport, type ViewportInspectHandle, type ViewportMetrics } from './ThreeViewport';
 import { RegionAnnotatorOverlay } from './RegionAnnotatorOverlay';
+import { VideoEditorViewport, type SelectionRef, type VideoEditorHandle } from './editor/VideoEditorViewport';
+import { TimelineDock } from './editor/TimelineDock';
+import { EditorInspector } from './editor/EditorInspector';
+import { RenderModal } from './editor/RenderModal';
+import { MoviesSidebarSection } from './editor/MoviesSidebarSection';
+import { useMovieLibrary } from './editor/useMovieLibrary';
+import {
+  CHARACTER_PRESETS,
+  cloneSpec,
+  computeShotRanges,
+  getActiveShotAtTime,
+  getPresetById,
+  type EditorPropKind,
+  type SceneActorInstance,
+  type ScenePropInstance,
+  type ShotAnnotation,
+  type ShotConfig,
+  type StudioProject,
+} from './editor/projectSchema';
 import {
   formatAiIssueReport,
   getDefaultSourceFile,
@@ -43,10 +63,12 @@ import {
   type ReportContext,
 } from './regionInspect';
 import {
+  ASSET_STYLES,
   auditCatalog,
   CAM_PRESETS,
   CHARACTER_ITEMS,
   EXPRESSIONS,
+  getSyncedEditorProps,
   HAND_PROPS,
   LIGHT_MOODS,
   MOVE_NAMES,
@@ -54,6 +76,7 @@ import {
   SFX_ITEMS,
   VISEMES,
   WORLD_ITEMS,
+  type AssetStyleId,
   type TabKey,
 } from './catalog';
 import {
@@ -70,6 +93,7 @@ import {
   type EasingProfile,
   type FaceRenderMode,
   type FinishMode,
+  type LightMood,
   type OutlineMode,
   type OutlineScope,
   type PropMaterialFeel,
@@ -86,7 +110,7 @@ import {
 } from './styleStore';
 
 const PILL_BASE =
-  'border-0 outline-none ring-0 cursor-pointer transition-all duration-150 ease-out active:scale-[0.98] rounded-lg h-7 px-2 inline-flex items-center justify-center text-[11px] font-medium';
+  'border-0 outline-none cursor-pointer transition-all duration-150 ease-out active:scale-[0.98] rounded-lg h-9 lg:h-7 px-2 inline-flex items-center justify-center text-xs lg:text-[11px] font-medium whitespace-nowrap focus-visible:ring-2 focus-visible:ring-accent-500 focus-visible:ring-offset-1 focus-visible:ring-offset-background-primary-default';
 
 function CollapsibleCard({
   title,
@@ -103,19 +127,19 @@ function CollapsibleCard({
 }) {
   const [open, setOpen] = useState(defaultOpen);
   return (
-    <section className="flex flex-col rounded-[8px] bg-background-secondary-default p-3 gap-2.5 shrink-0">
+    <section className="flex flex-col rounded-[10px] bg-background-secondary-default p-3 gap-2.5 shrink-0">
       <button
         type="button"
         onClick={() => setOpen((o) => !o)}
         aria-expanded={open}
-        className="flex items-center justify-between gap-2 w-full border-0 outline-none ring-0 bg-transparent cursor-pointer text-left"
+        className="flex items-center justify-between gap-2 w-full min-h-[32px] lg:min-h-0 border-0 outline-none bg-transparent cursor-pointer text-left rounded-md focus-visible:ring-2 focus-visible:ring-accent-500"
       >
         <span className="flex items-center gap-2 min-w-0">
           {Icon && <Icon className="size-4 text-text-secondary shrink-0" />}
           <span className="text-caption-1-semibold text-text-primary truncate">{title}</span>
           {badge && (
-            <span className="rounded bg-background-primary-default px-1.5 py-0.5 text-[10px] font-medium text-text-secondary shrink-0">
-              {badge}
+            <span className="text-[11px] text-text-tertiary shrink-0">
+              · {badge}
             </span>
           )}
         </span>
@@ -132,7 +156,7 @@ function CollapsibleCard({
 }
 
 function FieldLabel({ children }: { children: React.ReactNode }) {
-  return <span className="text-[11px] font-medium text-text-secondary">{children}</span>;
+  return <span className="text-xs lg:text-[11px] font-medium text-text-secondary">{children}</span>;
 }
 
 function PillChoice<T extends string | number>({
@@ -148,7 +172,7 @@ function PillChoice<T extends string | number>({
   cols?: number;
   onChange: (next: T) => void;
 }) {
-  const gridCls = cols === 4 ? 'grid-cols-4' : cols === 3 ? 'grid-cols-3' : 'grid-cols-2';
+  const gridCls = cols === 4 ? 'grid-cols-2 sm:grid-cols-4' : cols === 3 ? 'grid-cols-3' : 'grid-cols-2';
   return (
     <div className="flex flex-col gap-1">
       {label && <FieldLabel>{label}</FieldLabel>}
@@ -157,16 +181,18 @@ function PillChoice<T extends string | number>({
           <button
             key={String(opt.id)}
             type="button"
+            title={opt.label}
+            aria-pressed={value === opt.id}
             onClick={() => onChange(opt.id)}
             className={cx(
               PILL_BASE,
-              'truncate',
+              'min-w-0 truncate',
               value === opt.id
                 ? 'bg-background-primary-hover text-text-primary'
                 : 'bg-background-primary-default text-text-secondary hover:text-text-primary',
             )}
           >
-            {opt.label}
+            <span className="truncate">{opt.label}</span>
           </button>
         ))}
       </div>
@@ -184,15 +210,15 @@ function ColorSwatchField({
   onChange: (hex: string) => void;
 }) {
   return (
-    <label className="flex items-center justify-between gap-2 rounded-lg bg-background-primary-default px-2 h-7 cursor-pointer">
-      <span className="text-[11px] text-text-secondary truncate">{label}</span>
+    <label className="flex items-center justify-between gap-2 rounded-lg bg-background-primary-default px-2.5 h-9 lg:h-7 cursor-pointer focus-within:ring-2 focus-within:ring-accent-500">
+      <span className="text-xs lg:text-[11px] text-text-secondary truncate">{label}</span>
       <span className="flex items-center gap-1.5 shrink-0">
-        <span className="text-[10px] font-mono text-text-secondary uppercase">{value}</span>
+        <span className="text-[10px] font-mono tabular-nums text-text-secondary uppercase">{value}</span>
         <input
           type="color"
           value={/^#[0-9a-fA-F]{6}$/.test(value) ? value : '#888888'}
           onChange={(e) => onChange(e.target.value)}
-          className="size-4 border-0 outline-none ring-0 p-0 bg-transparent cursor-pointer rounded-full overflow-hidden"
+          className="size-5 lg:size-4 border-0 outline-none p-0 bg-transparent cursor-pointer rounded-full overflow-hidden"
         />
       </span>
     </label>
@@ -200,6 +226,7 @@ function ColorSwatchField({
 }
 
 const TABS: Array<{ id: TabKey; label: string; icon: React.ComponentType<{ className?: string }> }> = [
+  { id: 'editor', label: 'Editor', icon: RiFilmLine },
   { id: 'objects', label: 'Objects', icon: RiBox3Line },
   { id: 'worlds', label: 'Worlds', icon: RiGlobalLine },
   { id: 'characters', label: 'Cast', icon: RiUserSmileLine },
@@ -354,9 +381,70 @@ async function copyTextWithFallback(text: string): Promise<boolean> {
 
 export function App() {
   const viewportRef = useRef<ViewportInspectHandle | null>(null);
+  const editorRef = useRef<VideoEditorHandle | null>(null);
   const searchWrapRef = useRef<HTMLDivElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const initialStore = useMemo(() => loadStyleStore(), []);
+
+  // Multi-movie disk-backed Video Editor library + active project + Undo/Redo history
+  const [editorTimeSec, setEditorTimeSec] = useState(0);
+  const [editorLooping, setEditorLooping] = useState(true);
+  const [editorFreeCam, setEditorFreeCam] = useState(false);
+  const [editorSelection, setEditorSelection] = useState<SelectionRef | null>(null);
+  const [renderModalOpen, setRenderModalOpen] = useState(false);
+  const [addPropKind, setAddPropKind] = useState<EditorPropKind>('prop_treasure_chest');
+  const [editorMetrics, setEditorMetrics] = useState<{
+    triangles: number;
+    meshes: number;
+    drawCalls?: number;
+    shotTitle: string;
+    mood: string;
+  }>({ triangles: 0, meshes: 0, shotTitle: '', mood: 'GoldenHour' });
+
+  const syncedEditorProps = useMemo(() => getSyncedEditorProps(), []);
+
+  const {
+    projects,
+    project,
+    saveStatus,
+    creatingMovie,
+    setCreatingMovie,
+    newMovieTitle,
+    setNewMovieTitle,
+    newMovieTemplate,
+    setNewMovieTemplate,
+    confirmDeleteMovieId,
+    setConfirmDeleteMovieId,
+    movieBusy,
+    newMovieInputRef,
+    canUndo,
+    canRedo,
+    openNewMovieForm,
+    handleSelectMovie,
+    handleCreateMovie,
+    handleDuplicateMovie,
+    handleDeleteMovie,
+    mutateProject,
+    handleUndo,
+    handleRedo,
+    handleResetActiveMovie,
+  } = useMovieLibrary({
+    onActivate: (next, closeMobileDrawer) => {
+      setPlaying(false);
+      setEditorTimeSec(0);
+      setEditorFreeCam(false);
+      setEditorSelection(next.actors[0] ? { type: 'actor', uid: next.actors[0].uid } : null);
+      setTab('editor');
+      if (closeMobileDrawer && !isDesktop) setLeftOpen(false);
+    },
+    onOpenCreator: () => {
+      setTab('editor');
+      if (!isDesktop) {
+        setRightOpen(false);
+        setLeftOpen(true);
+      }
+    },
+  });
 
   const [styles, setStyles] = useState<StyleProfile[]>(initialStore.styles);
   const [activeStyleId, setActiveStyleId] = useState<string>(initialStore.activeId);
@@ -379,17 +467,63 @@ export function App() {
     setStyles((prev) => prev.map((s) => (s.id === activeStyleId ? updater(s) : s)));
   };
 
-  const [tab, setTab] = useState<TabKey>('objects');
+  const [tab, setTab] = useState<TabKey>('editor');
   const [selectedByTab, setSelectedByTab] = useState<Record<TabKey, string>>({
+    editor: 'shot_hook',
     objects: OBJECT_ITEMS[0]?.id ?? '',
     worlds: WORLD_ITEMS[0]?.id ?? '',
     characters: CHARACTER_ITEMS[0]?.id ?? '',
     audio: SFX_ITEMS[0]?.id ?? '',
   });
-  const [worldMoodOverride, setWorldMoodOverride] = useState<string | null>(null);
+  const [worldMoodOverride, setWorldMoodOverride] = useState<string | null>(
+    WORLD_ITEMS[0]?.mood ?? null,
+  );
   const [query, setQuery] = useState('');
-  const [leftOpen, setLeftOpen] = useState(true);
-  const [rightOpen, setRightOpen] = useState(true);
+  const [styleFilter, setStyleFilter] = useState<'all' | AssetStyleId>('all');
+  const [isDesktop, setIsDesktop] = useState(() =>
+    typeof window !== 'undefined' ? window.innerWidth >= 1024 : true,
+  );
+  const [leftOpen, setLeftOpen] = useState(() =>
+    typeof window !== 'undefined' ? window.innerWidth >= 1024 : true,
+  );
+  const [rightOpen, setRightOpen] = useState(() =>
+    typeof window !== 'undefined' ? window.innerWidth >= 1024 : true,
+  );
+
+  useEffect(() => {
+    const mq = window.matchMedia('(min-width: 1024px)');
+    const sync = () => {
+      const desk = mq.matches;
+      setIsDesktop(desk);
+      if (!desk) {
+        setLeftOpen(false);
+        setRightOpen(false);
+      }
+    };
+    mq.addEventListener('change', sync);
+    return () => mq.removeEventListener('change', sync);
+  }, []);
+
+  useEffect(() => {
+    if (isDesktop || (!leftOpen && !rightOpen)) return;
+    const onEsc = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setLeftOpen(false);
+        setRightOpen(false);
+      }
+    };
+    window.addEventListener('keydown', onEsc);
+    return () => window.removeEventListener('keydown', onEsc);
+  }, [isDesktop, leftOpen, rightOpen]);
+
+  const openLeftPanel = () => {
+    setLeftOpen(true);
+    if (!isDesktop) setRightOpen(false);
+  };
+  const openRightPanel = () => {
+    setRightOpen(true);
+    if (!isDesktop) setLeftOpen(false);
+  };
 
   const [camPreset, setCamPreset] = useState<string>('hero');
   const [camResetTick, setCamResetTick] = useState(0);
@@ -427,6 +561,20 @@ export function App() {
   const totalDiagIssues =
     catalogIssues.length + styleValidation.errors.length + styleValidation.warnings.length;
 
+  const availableTabStyles = useMemo(() => {
+    const raw =
+      tab === 'objects'
+        ? OBJECT_ITEMS
+        : tab === 'worlds'
+          ? WORLD_ITEMS
+          : tab === 'characters'
+            ? CHARACTER_ITEMS
+            : [];
+    const seen = new Set<AssetStyleId>();
+    for (const item of raw) seen.add(item.styleId);
+    return Array.from(seen);
+  }, [tab]);
+
   const list = useMemo(() => {
     const q = query.trim().toLowerCase();
     const raw =
@@ -437,22 +585,93 @@ export function App() {
           : tab === 'characters'
             ? CHARACTER_ITEMS
             : SFX_ITEMS;
-    if (!q) return raw;
     return raw.filter((item) => {
+      if (styleFilter !== 'all' && 'styleId' in item && item.styleId !== styleFilter) {
+        return false;
+      }
+      if (!q) return true;
+      const styleInfo = 'styleId' in item ? ASSET_STYLES[item.styleId] : null;
       const hay = [
         item.label,
         item.id,
         'collection' in item ? item.collection : '',
         'category' in item ? item.category : '',
+        styleInfo?.label ?? '',
+        styleInfo?.id ?? '',
         item.desc,
       ]
         .join(' ')
         .toLowerCase();
       return hay.includes(q);
     });
-  }, [tab, query]);
+  }, [tab, query, styleFilter]);
+
+  // Editor playback master clock (deterministic frames across all shots!)
+  const activeEditorInfo = useMemo(
+    () => getActiveShotAtTime(project, editorTimeSec),
+    [project, editorTimeSec],
+  );
+  const activeShot = activeEditorInfo.range.shot;
+
+  useEffect(() => {
+    if (tab !== 'editor' || !playing || renderModalOpen) return;
+    let raf = 0;
+    let last = performance.now();
+    let lastEmit = last;
+    let acc = 0;
+    const tick = (now: number) => {
+      raf = requestAnimationFrame(tick);
+      const dt = Math.min(0.05, Math.max(0, (now - last) / 1000));
+      last = now;
+      acc += dt * animSpeed;
+      // Throttle React state updates (~12 Hz) so timeline stays smooth without 60fps DOM thrash
+      if (now - lastEmit >= 80) {
+        const step = acc;
+        acc = 0;
+        lastEmit = now;
+        setEditorTimeSec((cur) => {
+          const next = cur + step;
+          const { totalSec } = computeShotRanges(project.shots, project.fps);
+          if (next >= totalSec) {
+            if (editorLooping) return next % Math.max(0.5, totalSec);
+            setPlaying(false);
+            return Math.max(0, totalSec - 0.001);
+          }
+          return next;
+        });
+      }
+    };
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+  }, [tab, playing, animSpeed, editorLooping, project.shots, project.fps, renderModalOpen]);
+
+  const handleStepEditorFrames = (delta: number) => {
+    setPlaying(false);
+    setEditorFreeCam(false);
+    setEditorTimeSec((cur) => {
+      const { totalSec } = computeShotRanges(project.shots, project.fps);
+      return Math.max(0, Math.min(Math.max(0, totalSec - 1 / project.fps), cur + delta / project.fps));
+    });
+  };
+
+  // Global Ctrl+Z / Ctrl+Shift+Z Undo/Redo inside Editor
+  useEffect(() => {
+    const onUndoKey = (e: KeyboardEvent) => {
+      if (tab !== 'editor') return;
+      const tag = (e.target as HTMLElement | null)?.tagName?.toLowerCase();
+      if (tag === 'input' || tag === 'textarea') return;
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
+        e.preventDefault();
+        if (e.shiftKey) handleRedo();
+        else handleUndo();
+      }
+    };
+    window.addEventListener('keydown', onUndoKey);
+    return () => window.removeEventListener('keydown', onUndoKey);
+  }, [tab, project]);
 
   const activeItem = useMemo(() => {
+    if (tab === 'editor') return null;
     if (tab === 'objects') return OBJECT_ITEMS.find((i) => i.id === selectedId) ?? OBJECT_ITEMS[0] ?? null;
     if (tab === 'worlds') return WORLD_ITEMS.find((i) => i.id === selectedId) ?? WORLD_ITEMS[0] ?? null;
     if (tab === 'characters') return CHARACTER_ITEMS.find((i) => i.id === selectedId) ?? CHARACTER_ITEMS[0] ?? null;
@@ -462,6 +681,7 @@ export function App() {
   const selectTab = (next: TabKey) => {
     setTab(next);
     setAnnotations([]);
+    setStyleFilter('all');
     if (next === 'worlds') {
       const w = WORLD_ITEMS.find((i) => i.id === selectedByTab.worlds) ?? WORLD_ITEMS[0];
       setWorldMoodOverride(w?.mood ?? null);
@@ -487,6 +707,7 @@ export function App() {
     } else {
       setWorldMoodOverride(null);
     }
+    if (!isDesktop) setLeftOpen(false);
   };
 
   // Keyboard shortcuts (ignored while typing inside form controls)
@@ -526,11 +747,17 @@ export function App() {
         const nextIdx = (idx + delta + list.length) % list.length;
         selectItem(list[nextIdx].id);
       } else if (e.key === 'ArrowLeft' && tab !== 'audio') {
-        setPlaying(false);
-        viewportRef.current?.stepFrames(-1);
+        if (tab === 'editor') handleStepEditorFrames(-1);
+        else {
+          setPlaying(false);
+          viewportRef.current?.stepFrames(-1);
+        }
       } else if (e.key === 'ArrowRight' && tab !== 'audio') {
-        setPlaying(false);
-        viewportRef.current?.stepFrames(1);
+        if (tab === 'editor') handleStepEditorFrames(1);
+        else {
+          setPlaying(false);
+          viewportRef.current?.stepFrames(1);
+        }
       }
     };
     window.addEventListener('keydown', onKeyDown);
@@ -602,19 +829,63 @@ export function App() {
     }
   };
 
-  const handleInspectRegion = (rect: NormRect) => viewportRef.current?.inspectRegion(rect) ?? null;
+  const handleInspectRegion = (rect: NormRect) =>
+    tab === 'editor'
+      ? editorRef.current?.inspectRegion(rect) ?? null
+      : viewportRef.current?.inspectRegion(rect) ?? null;
 
   const handleAddAnnotation = (ann: Omit<RegionAnnotation, 'id'>): RegionAnnotation => {
-    const created: RegionAnnotation = { ...ann, id: nextAnnIdRef.current++ };
-    setAnnotations((prev) => [...prev, created]);
+    const id = nextAnnIdRef.current++;
+    const created: RegionAnnotation = { ...ann, id };
+    if (tab === 'editor') {
+      const saved: ShotAnnotation = {
+        ...created,
+        shotId: activeShot.id,
+        frame: activeEditorInfo.globalFrame,
+        timeSec: editorTimeSec,
+      };
+      mutateProject((p) => ({ ...p, annotations: [...p.annotations, saved] }));
+    } else {
+      setAnnotations((prev) => [...prev, created]);
+    }
     return created;
   };
 
   const handleDeleteAnnotation = (id: number) => {
-    setAnnotations((prev) => prev.filter((a) => a.id !== id));
+    if (tab === 'editor') {
+      mutateProject((p) => ({ ...p, annotations: p.annotations.filter((a) => a.id !== id) }));
+    } else {
+      setAnnotations((prev) => prev.filter((a) => a.id !== id));
+    }
   };
 
   const buildReportContext = (): ReportContext | null => {
+    if (tab === 'editor') {
+      return {
+        assetTitle: `${project.title} — ${activeShot.title}`,
+        assetId: activeShot.id,
+        tab: 'worlds',
+        source: 'studio',
+        sourceFile: 'studio/project.json',
+        cameraPreset: activeShot.cameraMove,
+        metrics: {
+          triangles: editorMetrics.triangles,
+          meshes: editorMetrics.meshes,
+          drawCalls: editorMetrics.drawCalls,
+          materials: 0,
+          textures: 0,
+        },
+        stateSummary: {
+          shotId: activeShot.id,
+          frame: activeEditorInfo.globalFrame,
+          timeSec: Number(editorTimeSec.toFixed(2)),
+          mood: activeShot.mood,
+          cameraMove: activeShot.cameraMove,
+          vo: activeShot.vo,
+          aspect: activeStyle.camera.aspect,
+        },
+      };
+    }
     if (!activeItem) return null;
     return {
       assetTitle: activeItem.label,
@@ -659,10 +930,161 @@ export function App() {
 
   const handleCopyReport = async () => {
     const ctx = buildReportContext();
-    if (!ctx || annotations.length === 0) return;
-    const ok = await copyTextWithFallback(formatAiIssueReport(ctx, annotations));
+    const listToCopy = tab === 'editor' ? project.annotations : annotations;
+    if (!ctx || listToCopy.length === 0) return;
+    const ok = await copyTextWithFallback(formatAiIssueReport(ctx, listToCopy));
     setCopiedReport(ok ? 'ok' : 'err');
     setTimeout(() => setCopiedReport(false), 1800);
+  };
+
+  // Editor project manipulation helpers
+  const updateShot = (shotId: string, updater: (shot: ShotConfig) => ShotConfig) => {
+    mutateProject((p) => ({
+      ...p,
+      shots: p.shots.map((s) => (s.id === shotId ? updater(s) : s)),
+    }));
+  };
+
+  const handleAddShot = () => {
+    const newId = `shot_${Date.now().toString(36)}`;
+    const nextIdx = project.shots.length + 1;
+    const newShot: ShotConfig = {
+      ...cloneSpec(activeShot),
+      id: newId,
+      title: `${nextIdx}. New Scene`,
+      durationMs: 3000,
+      vo: 'New beat caption line.',
+    };
+    mutateProject((p) => ({ ...p, shots: [...p.shots, newShot] }));
+  };
+
+  const handleDuplicateShot = (shotId: string) => {
+    const srcIdx = project.shots.findIndex((s) => s.id === shotId);
+    if (srcIdx < 0) return;
+    const copy: ShotConfig = {
+      ...cloneSpec(project.shots[srcIdx]),
+      id: `shot_${Date.now().toString(36)}`,
+      title: `${project.shots[srcIdx].title} (Copy)`,
+    };
+    mutateProject((p) => {
+      const next = [...p.shots];
+      next.splice(srcIdx + 1, 0, copy);
+      return { ...p, shots: next };
+    });
+  };
+
+  const handleSplitShot = () => {
+    const { range, localTimeSec } = activeEditorInfo;
+    const minSplit = 0.6;
+    if (range.durationSec < minSplit * 2) return;
+    const splitSec = Math.max(minSplit, Math.min(range.durationSec - minSplit, localTimeSec));
+    const leftMs = Math.round(splitSec * 1000);
+    const rightMs = range.shot.durationMs - leftMs;
+    const rightShot: ShotConfig = {
+      ...cloneSpec(range.shot),
+      id: `shot_${Date.now().toString(36)}`,
+      title: `${range.shot.title} B`,
+      durationMs: rightMs,
+    };
+    mutateProject((p) => {
+      const idx = p.shots.findIndex((s) => s.id === range.shot.id);
+      if (idx < 0) return p;
+      const next = [...p.shots];
+      next[idx] = { ...next[idx], durationMs: leftMs };
+      next.splice(idx + 1, 0, rightShot);
+      return { ...p, shots: next };
+    });
+  };
+
+  const handleDeleteShot = (shotId: string) => {
+    if (project.shots.length <= 1) return;
+    mutateProject((p) => ({ ...p, shots: p.shots.filter((s) => s.id !== shotId) }));
+    setEditorTimeSec(0);
+  };
+
+  const handleAddActor = () => {
+    const preset = CHARACTER_PRESETS[project.actors.length % CHARACTER_PRESETS.length];
+    const uid = `actor_${Date.now().toString(36)}`;
+    const newActor: SceneActorInstance = {
+      uid,
+      presetId: preset.id,
+      spec: cloneSpec(preset),
+      pos: [Number(((project.actors.length % 3) - 1) * 1.1), 0.75, 2.5],
+      rotY: 0,
+      scale: 1.0,
+      snapToGround: true,
+      defaultMove: 'idle',
+      defaultExpression: preset.face.defaultExpression as any,
+      defaultViseme: 'closed',
+    };
+    mutateProject((p) => ({ ...p, actors: [...p.actors, newActor] }));
+    setEditorSelection({ type: 'actor', uid });
+  };
+
+  const handleAddProp = () => {
+    const meta = syncedEditorProps.find((c) => c.kind === addPropKind) ?? syncedEditorProps[0];
+    const uid = `eprop_${Date.now().toString(36)}`;
+    const newProp: ScenePropInstance = {
+      uid,
+      label: meta.label,
+      kind: meta.kind,
+      pos: [0.4, 0.75, 2.8],
+      rotY: 0,
+      scale: 1.0,
+      snapToGround: true,
+      state: { ...meta.defaultState },
+    };
+    mutateProject((p) => ({ ...p, props: [...p.props, newProp] }));
+    setEditorSelection({ type: 'prop', uid });
+  };
+
+  const handleCaptureCam = (slot: 'start' | 'end') => {
+    const pose = editorRef.current?.getCurrentCameraPose();
+    if (!pose) return;
+    updateShot(activeShot.id, (s) => (slot === 'start' ? { ...s, camStart: pose } : { ...s, camEnd: pose }));
+    setEditorFreeCam(false);
+  };
+
+  const handleSwapActorPreset = (uid: string, presetId: string) => {
+    const preset = getPresetById(presetId);
+    mutateProject((p) => ({
+      ...p,
+      actors: p.actors.map((a) => (a.uid === uid ? { ...a, presetId, spec: cloneSpec(preset) } : a)),
+    }));
+  };
+
+  const handleSwapPropKind = (uid: string, kind: EditorPropKind) => {
+    const meta = syncedEditorProps.find((c) => c.kind === kind);
+    if (!meta) return;
+    mutateProject((p) => ({
+      ...p,
+      props: p.props.map((pr) => (pr.uid === uid ? { ...pr, kind, label: meta.label, state: { ...meta.defaultState } } : pr)),
+    }));
+  };
+
+  const handleDuplicateEntity = (sel: SelectionRef) => {
+    const uid = `${sel.type === 'actor' ? 'actor' : 'eprop'}_${Date.now().toString(36)}`;
+    if (sel.type === 'actor') {
+      const src = project.actors.find((a) => a.uid === sel.uid);
+      if (!src) return;
+      const copy: SceneActorInstance = { ...cloneSpec(src), uid, pos: [src.pos[0] + 0.85, src.pos[1], src.pos[2] + 0.25] };
+      mutateProject((p) => ({ ...p, actors: [...p.actors, copy] }));
+    } else {
+      const src = project.props.find((pr) => pr.uid === sel.uid);
+      if (!src) return;
+      const copy: ScenePropInstance = { ...cloneSpec(src), uid, pos: [src.pos[0] + 0.85, src.pos[1], src.pos[2] + 0.25] };
+      mutateProject((p) => ({ ...p, props: [...p.props, copy] }));
+    }
+    setEditorSelection({ type: sel.type, uid });
+  };
+
+  const handleDeleteEntity = (sel: SelectionRef) => {
+    if (sel.type === 'actor') {
+      mutateProject((p) => ({ ...p, actors: p.actors.filter((a) => a.uid !== sel.uid) }));
+    } else {
+      mutateProject((p) => ({ ...p, props: p.props.filter((pr) => pr.uid !== sel.uid) }));
+    }
+    setEditorSelection(null);
   };
 
   const handleCopySnippet = async () => {
@@ -683,138 +1105,432 @@ export function App() {
   const frameNow = Math.floor(animTime * fpsNow + 1e-6);
 
   return (
-    <div className="flex h-screen w-screen overflow-hidden bg-background-full text-text-primary select-none">
+    <div className="relative flex h-dvh w-full overflow-hidden bg-background-full text-text-primary select-none">
+      {/* Mobile / tablet backdrop scrim for slide-over drawers */}
+      {!isDesktop && (leftOpen || rightOpen) && (
+        <div
+          aria-hidden="true"
+          onClick={() => {
+            setLeftOpen(false);
+            setRightOpen(false);
+          }}
+          className="fixed inset-0 z-30 bg-black/60 backdrop-blur-[2px] lg:hidden"
+        />
+      )}
+
       {leftOpen && (
-        <aside className="flex w-[256px] shrink-0 flex-col bg-background-primary-default p-3 gap-3 overflow-hidden">
+        <aside
+          aria-label="Studio Library"
+          className={cx(
+            'flex flex-col bg-background-primary-default p-3 gap-3 overflow-hidden shrink-0',
+            isDesktop
+              ? 'w-[274px] border-r border-separator-border'
+              : 'fixed inset-y-0 left-0 z-40 w-[min(320px,88vw)] shadow-2xl pb-safe',
+          )}
+        >
           <div className="flex items-center justify-between gap-2 px-1">
-            <span className="text-body-semibold text-text-primary">Object Studio</span>
+            <span className="text-body-semibold text-text-primary">Studio</span>
             <Button
               size="xs"
               color="tertiary"
-              aria-label="Hide catalog panel"
+              aria-label="Hide library panel"
               onClick={() => setLeftOpen(false)}
-              className="border-0 outline-none ring-0"
+              className="border-0 outline-none min-h-[36px] min-w-[36px] lg:min-h-0 lg:min-w-0 focus-visible:ring-2 focus-visible:ring-accent-500"
             >
               <RiLayoutLeftLine className="size-4" />
             </Button>
           </div>
 
-          <div className="grid grid-cols-4 gap-1 rounded-[8px] bg-background-secondary-default p-1">
+          <div className="grid grid-cols-5 gap-1 rounded-[10px] bg-background-secondary-default p-1" role="tablist" aria-label="Workspace modes">
             {TABS.map(({ id, label, icon: Icon }) => (
               <button
                 key={id}
                 type="button"
+                role="tab"
+                aria-selected={tab === id}
                 onClick={() => selectTab(id)}
                 className={cx(
                   PILL_BASE,
-                  'h-7 px-1 gap-1',
+                  'h-12 lg:h-11 px-0.5 flex-col gap-0.5 text-[10px]',
                   tab === id
                     ? 'bg-background-primary-hover text-text-primary'
                     : 'bg-transparent text-text-secondary hover:text-text-primary',
                 )}
               >
-                <Icon className="size-3.5 shrink-0" />
-                <span className="truncate">{label}</span>
+                <Icon className="size-4 lg:size-3.5 shrink-0" />
+                <span className="truncate leading-none">{label}</span>
               </button>
             ))}
           </div>
 
-          <div ref={searchWrapRef}>
-            <SearchField
-              value={query}
-              onChange={setQuery}
-              placeholder={`Filter ${tab} (/)`}
-              aria-label={`Filter ${tab}`}
-            />
-          </div>
+          {tab === 'editor' ? (
+            <div className="flex flex-1 flex-col gap-4 overflow-y-auto pr-0.5">
+              <MoviesSidebarSection
+                projects={projects}
+                activeProjectId={project.id}
+                creatingMovie={creatingMovie}
+                newMovieTitle={newMovieTitle}
+                newMovieTemplate={newMovieTemplate}
+                confirmDeleteMovieId={confirmDeleteMovieId}
+                movieBusy={movieBusy}
+                newMovieInputRef={newMovieInputRef}
+                onToggleCreate={() => (creatingMovie ? setCreatingMovie(false) : openNewMovieForm())}
+                onTitleChange={setNewMovieTitle}
+                onTemplateChange={setNewMovieTemplate}
+                onCreate={() => void handleCreateMovie()}
+                onCancelCreate={() => {
+                  setCreatingMovie(false);
+                  setNewMovieTitle('');
+                }}
+                onSelect={(id) => void handleSelectMovie(id)}
+                onDuplicate={(id) => void handleDuplicateMovie(id)}
+                onRequestDelete={setConfirmDeleteMovieId}
+                onConfirmDelete={(id) => void handleDeleteMovie(id)}
+              />
 
-          <div className="flex flex-1 flex-col gap-1.5 overflow-y-auto pr-1">
-            {list.length === 0 ? (
-              <div className="rounded-[8px] bg-background-secondary-default p-3 text-caption-2-regular text-text-secondary leading-relaxed">
-                {query.trim() ? (
-                  <>No {tab} match &ldquo;{query.trim()}&rdquo;.</>
-                ) : (
-                  <>
-                    No {tab} registered yet. Add every new prop, object, world, or SFX in{' '}
-                    <code className="text-text-primary">src/catalog.ts</code>.
-                  </>
-                )}
-              </div>
-            ) : (
-              list.map((item) => {
-                const active = item.id === (activeItem?.id ?? selectedId);
-                const meta =
-                  'category' in item
-                    ? `${item.collection} · ${item.category}`
-                    : 'collection' in item
-                      ? item.collection
-                      : item.origin;
-                return (
+              {/* Shots List */}
+              <div className="flex flex-col gap-1.5">
+                <div className="flex items-center justify-between px-1">
+                  <span className="text-xs font-semibold text-text-secondary">
+                    Scenes <span className="font-normal text-text-tertiary tabular-nums">· {project.shots.length}</span>
+                  </span>
                   <button
-                    key={item.id}
                     type="button"
-                    onClick={() => selectItem(item.id)}
+                    onClick={handleAddShot}
+                    className={cx(PILL_BASE, 'h-8 lg:h-6 px-2.5 lg:px-2 gap-0.5 bg-background-secondary-default text-text-primary hover:bg-background-primary-hover')}
+                  >
+                    <RiAddLine className="size-3.5 lg:size-3" /> Add
+                  </button>
+                </div>
+                {project.shots.map((s) => {
+                  const isAct = s.id === activeShot.id;
+                  return (
+                    <button
+                      key={s.id}
+                      type="button"
+                      onClick={() => {
+                        const hit = activeEditorInfo.ranges.find((r) => r.shot.id === s.id);
+                        if (hit) {
+                          setPlaying(false);
+                          setEditorFreeCam(false);
+                          setEditorTimeSec(hit.startSec);
+                        }
+                        if (!isDesktop) setLeftOpen(false);
+                      }}
+                      className={cx(
+                        'flex flex-col items-start rounded-[10px] px-3 py-2.5 lg:py-2 text-left border-0 outline-none cursor-pointer transition-colors focus-visible:ring-2 focus-visible:ring-accent-500',
+                        isAct
+                          ? 'bg-background-primary-hover text-text-primary'
+                          : 'bg-background-secondary-default text-text-secondary hover:text-text-primary',
+                      )}
+                    >
+                      <span className="text-[12px] font-semibold truncate w-full">{s.title}</span>
+                      <span className="text-[10px] text-text-tertiary truncate w-full tabular-nums">
+                        {s.mood} · {(s.durationMs / 1000).toFixed(1)}s · {s.cameraMove}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+
+              {/* In-Scene Cast */}
+              <div className="flex flex-col gap-1.5">
+                <div className="flex items-center justify-between px-1">
+                  <span className="text-xs font-semibold text-text-secondary">
+                    Cast <span className="font-normal text-text-tertiary tabular-nums">· {project.actors.length}</span>
+                  </span>
+                  <button
+                    type="button"
+                    onClick={handleAddActor}
+                    className={cx(PILL_BASE, 'h-8 lg:h-6 px-2.5 lg:px-2 gap-0.5 bg-background-secondary-default text-text-primary hover:bg-background-primary-hover')}
+                  >
+                    <RiAddLine className="size-3.5 lg:size-3" /> Actor
+                  </button>
+                </div>
+                {project.actors.map((a) => {
+                  const isSel = editorSelection?.type === 'actor' && editorSelection.uid === a.uid;
+                  return (
+                    <button
+                      key={a.uid}
+                      type="button"
+                      onClick={() => {
+                        setEditorSelection({ type: 'actor', uid: a.uid });
+                        if (!isDesktop) {
+                          setLeftOpen(false);
+                          setRightOpen(true);
+                        }
+                      }}
+                      className={cx(
+                        'flex items-center justify-between gap-2 rounded-[10px] px-3 py-2.5 lg:py-2 text-left border-0 outline-none cursor-pointer transition-colors focus-visible:ring-2 focus-visible:ring-accent-500',
+                        isSel
+                          ? 'bg-background-primary-hover text-text-primary'
+                          : 'bg-background-secondary-default text-text-secondary hover:text-text-primary',
+                      )}
+                    >
+                      <span className="flex items-center gap-2 min-w-0">
+                        <span
+                          className="size-2.5 rounded-full shrink-0"
+                          style={{ backgroundColor: a.spec.palette.primary }}
+                        />
+                        <span className="text-[12px] font-medium truncate">{a.spec.name}</span>
+                      </span>
+                      <span className="text-[10px] text-text-tertiary shrink-0">{a.spec.head.headgear}</span>
+                    </button>
+                  );
+                })}
+              </div>
+
+              {/* In-Scene Props */}
+              <div className="flex flex-col gap-1.5">
+                <span className="px-1 text-xs font-semibold text-text-secondary">
+                  Props <span className="font-normal text-text-tertiary tabular-nums">· {project.props.length}</span>
+                </span>
+                <div className="flex gap-1.5">
+                  <select
+                    aria-label="Choose prop to add"
+                    value={addPropKind}
+                    onChange={(e) => setAddPropKind(e.target.value as EditorPropKind)}
+                    className="flex-1 min-w-0 h-9 lg:h-7 rounded-lg bg-background-secondary-default px-2 text-xs lg:text-[11px] text-text-primary border-0 outline-none focus-visible:ring-2 focus-visible:ring-accent-500"
+                  >
+                    {(() => {
+                      const styleGroups = Array.from(new Set(syncedEditorProps.map((p) => p.styleId)));
+                      return styleGroups.map((sid) => (
+                        <optgroup key={sid} label={ASSET_STYLES[sid].label}>
+                          {syncedEditorProps.filter((p) => p.styleId === sid).map((p) => (
+                            <option key={p.kind} value={p.kind}>
+                              {p.label}
+                            </option>
+                          ))}
+                        </optgroup>
+                      ));
+                    })()}
+                  </select>
+                  <button
+                    type="button"
+                    onClick={handleAddProp}
+                    className={cx(PILL_BASE, 'h-9 lg:h-7 px-3 lg:px-2 gap-0.5 bg-background-primary-hover text-text-primary shrink-0')}
+                  >
+                    <RiAddLine className="size-3.5 lg:size-3" /> Add
+                  </button>
+                </div>
+                {project.props.map((pr) => {
+                  const isSel = editorSelection?.type === 'prop' && editorSelection.uid === pr.uid;
+                  const meta = syncedEditorProps.find((c) => c.kind === pr.kind);
+                  const styleInfo = ASSET_STYLES[meta?.styleId ?? 'cartoon-shorts'];
+                  return (
+                    <button
+                      key={pr.uid}
+                      type="button"
+                      onClick={() => {
+                        setEditorSelection({ type: 'prop', uid: pr.uid });
+                        if (!isDesktop) {
+                          setLeftOpen(false);
+                          setRightOpen(true);
+                        }
+                      }}
+                      className={cx(
+                        'flex items-center justify-between gap-2 rounded-[10px] px-3 py-2.5 lg:py-1.5 text-left border-0 outline-none cursor-pointer transition-colors focus-visible:ring-2 focus-visible:ring-accent-500',
+                        isSel
+                          ? 'bg-background-primary-hover text-text-primary'
+                          : 'bg-background-secondary-default text-text-secondary hover:text-text-primary',
+                      )}
+                    >
+                      <span className="flex items-center gap-1.5 min-w-0">
+                        <span
+                          title={styleInfo.label}
+                          className="size-2 rounded-full shrink-0"
+                          style={{ backgroundColor: styleInfo.color }}
+                        />
+                        <span className="text-[12px] lg:text-[11px] font-medium truncate">{pr.label}</span>
+                      </span>
+                      <span className="text-[10px] text-text-tertiary shrink-0 font-mono tabular-nums">
+                        {pr.pos[0].toFixed(1)}, {pr.pos[2].toFixed(1)}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          ) : (
+            <>
+              <div ref={searchWrapRef}>
+                <SearchField
+                  value={query}
+                  onChange={setQuery}
+                  placeholder={`Filter ${tab} (/)`}
+                  aria-label={`Filter ${tab}`}
+                />
+              </div>
+
+              {availableTabStyles.length > 0 && (
+                <div className="flex flex-wrap items-center gap-1 px-0.5" role="group" aria-label="Filter by source style">
+                  <button
+                    type="button"
+                    aria-pressed={styleFilter === 'all'}
+                    onClick={() => setStyleFilter('all')}
                     className={cx(
-                      'flex flex-col items-start rounded-[8px] px-3 py-2 text-left border-0 outline-none ring-0 cursor-pointer transition-colors duration-150',
-                      active
+                      PILL_BASE,
+                      'h-7 lg:h-6 px-2 text-[10px]',
+                      styleFilter === 'all'
                         ? 'bg-background-primary-hover text-text-primary'
                         : 'bg-background-secondary-default text-text-secondary hover:text-text-primary',
                     )}
                   >
-                    <span className="text-caption-1-semibold truncate w-full">{item.label}</span>
-                    <span className="text-[11px] text-text-secondary truncate w-full">{item.id}</span>
-                    {meta && <span className="text-[10px] text-text-tertiary truncate w-full">{meta}</span>}
+                    All
                   </button>
-                );
-              })
-            )}
-          </div>
+                  {availableTabStyles.map((sid) => {
+                    const st = ASSET_STYLES[sid];
+                    return (
+                      <button
+                        key={sid}
+                        type="button"
+                        aria-pressed={styleFilter === sid}
+                        onClick={() => setStyleFilter(sid)}
+                        className={cx(
+                          PILL_BASE,
+                          'h-7 lg:h-6 px-2 gap-1.5 text-[10px]',
+                          styleFilter === sid
+                            ? 'bg-background-primary-hover text-text-primary'
+                            : 'bg-background-secondary-default text-text-secondary hover:text-text-primary',
+                        )}
+                      >
+                        <span
+                          className="size-1.5 rounded-full shrink-0"
+                          style={{ backgroundColor: st.color }}
+                        />
+                        {st.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+
+              <div className="flex flex-1 flex-col gap-1.5 overflow-y-auto pr-1">
+                {list.length === 0 ? (
+                  <div className="rounded-[8px] bg-background-secondary-default p-3 text-caption-2-regular text-text-secondary leading-relaxed">
+                    {query.trim() || styleFilter !== 'all' ? (
+                      <>No {tab} match the current filter.</>
+                    ) : (
+                      <>
+                        No {tab} registered yet. Add every new prop, object, world, or SFX in{' '}
+                        <code className="text-text-primary">src/catalog.ts</code>.
+                      </>
+                    )}
+                  </div>
+                ) : (
+                  list.map((item) => {
+                    const active = item.id === (activeItem?.id ?? selectedId);
+                    const styleInfo = 'styleId' in item ? ASSET_STYLES[item.styleId] : null;
+                    const meta =
+                      'category' in item
+                        ? `${item.collection} · ${item.category}`
+                        : 'collection' in item
+                          ? item.collection
+                          : item.origin;
+                    return (
+                      <button
+                        key={item.id}
+                        type="button"
+                        onClick={() => selectItem(item.id)}
+                        className={cx(
+                          'flex flex-col items-start gap-0.5 rounded-[8px] px-3 py-2 text-left border-0 outline-none ring-0 cursor-pointer transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-accent-500',
+                          active
+                            ? 'bg-background-primary-hover text-text-primary'
+                            : 'bg-background-secondary-default text-text-secondary hover:text-text-primary',
+                        )}
+                      >
+                        <span className="flex items-center justify-between gap-2 w-full min-w-0">
+                          <span className="text-caption-1-semibold truncate">{item.label}</span>
+                          {styleInfo && (
+                            <span
+                              title={`From ${styleInfo.label} style`}
+                              className="inline-flex items-center gap-1 text-[10px] font-medium text-text-tertiary shrink-0 whitespace-nowrap"
+                            >
+                              <span
+                                className="size-1.5 rounded-full shrink-0"
+                                style={{ backgroundColor: styleInfo.color }}
+                              />
+                              <span className="hidden sm:inline">{styleInfo.id === 'cartoon-shorts' ? 'Cartoon' : styleInfo.label}</span>
+                            </span>
+                          )}
+                        </span>
+                        <span className="text-[11px] text-text-secondary truncate w-full">{item.id}</span>
+                        {meta && (
+                          <span className="text-[10px] text-text-tertiary truncate w-full">
+                            {styleInfo ? `${styleInfo.label} · ${meta}` : meta}
+                          </span>
+                        )}
+                      </button>
+                    );
+                  })
+                )}
+              </div>
+            </>
+          )}
         </aside>
       )}
 
       <main className="relative flex flex-1 flex-col min-w-0 h-full overflow-hidden bg-background-full">
-        <header className="flex items-center justify-between gap-2 px-3 py-2 bg-background-primary-default shrink-0 z-10">
+        <header className="flex items-center justify-between gap-2 px-3 min-h-[52px] py-1.5 bg-background-primary-default border-b border-separator-border shrink-0 z-10">
           <div className="flex items-center gap-2 min-w-0">
-            {!leftOpen && (
+            {(!leftOpen || !isDesktop) && (
               <Button
                 size="xs"
                 color="tertiary"
-                aria-label="Show catalog panel"
-                onClick={() => setLeftOpen(true)}
-                className="border-0 outline-none ring-0"
+                aria-label="Show library panel"
+                onClick={openLeftPanel}
+                className="border-0 outline-none min-h-[38px] min-w-[38px] lg:min-h-0 lg:min-w-0 focus-visible:ring-2 focus-visible:ring-accent-500"
               >
                 <RiLayoutLeftLine className="size-4" />
               </Button>
             )}
-            <span className="text-caption-1-semibold text-text-primary truncate">
-              {tab === 'audio' ? 'Audio Previews' : (activeItem?.label ?? 'Empty Registry')}
-            </span>
-            <span className="rounded-md bg-background-secondary-default px-2 py-0.5 text-[11px] font-medium text-text-secondary shrink-0">
-              {activeStyle.name} · {activeStyle.camera.aspect} · {activeStyle.animation.cadence}
-            </span>
-            {tab !== 'audio' && metrics.minY !== undefined && (
-              <span
-                title={
-                  groundingWarn
-                    ? 'Asset base is off y=0 by >0.02m — check grounding'
-                    : 'Grounded near y=0'
-                }
-                className={cx(
-                  'rounded-md px-1.5 py-0.5 text-[11px] tabular-nums shrink-0',
-                  groundingWarn
-                    ? 'bg-amber-500/20 text-amber-300'
-                    : 'bg-background-secondary-default text-text-secondary',
+            <div className="flex items-center gap-2 min-w-0">
+              <span className="text-caption-1-semibold text-text-primary truncate">
+                {tab === 'editor'
+                  ? project.title
+                  : tab === 'audio'
+                    ? 'Audio Previews'
+                    : (activeItem?.label ?? 'Empty Registry')}
+              </span>
+              <span className="hidden md:inline-flex items-center gap-1.5 text-[11px] text-text-tertiary whitespace-nowrap shrink-0 tabular-nums">
+                {tab === 'editor' ? (
+                  `· ${activeShot.mood} · ${activeStyle.camera.aspect} · ${project.fps}fps`
+                ) : activeItem && 'styleId' in activeItem ? (
+                  <>
+                    <span>·</span>
+                    <span
+                      className="size-1.5 rounded-full shrink-0"
+                      style={{ backgroundColor: ASSET_STYLES[activeItem.styleId].color }}
+                    />
+                    <span className="text-text-secondary">{ASSET_STYLES[activeItem.styleId].label}</span>
+                    <span>· {activeStyle.camera.aspect} · {activeStyle.animation.cadence}</span>
+                  </>
+                ) : (
+                  `· ${activeStyle.name} · ${activeStyle.camera.aspect} · ${activeStyle.animation.cadence}`
                 )}
-              >
-                minY {metrics.minY.toFixed(3)}m
               </span>
-            )}
-            {tab !== 'audio' && metrics.meshes > 0 && (
-              <span className="hidden xl:inline-flex rounded-md bg-background-secondary-default px-1.5 py-0.5 text-[10px] text-text-secondary tabular-nums shrink-0">
-                {metrics.triangles.toLocaleString()} tris · {metrics.meshes}m
-                {metrics.drawCalls !== undefined ? ` · ${metrics.drawCalls}c` : ''}
-              </span>
-            )}
+              {tab !== 'audio' && metrics.minY !== undefined && (
+                <span
+                  title={
+                    groundingWarn
+                      ? 'Asset base is off y=0 by >0.02m — check grounding'
+                      : 'Grounded near y=0'
+                  }
+                  className={cx(
+                    'hidden xl:inline-flex items-center gap-1 text-[11px] tabular-nums whitespace-nowrap shrink-0',
+                    groundingWarn ? 'text-amber-300' : 'text-text-tertiary',
+                  )}
+                >
+                  · {groundingWarn && <RiAlertLine className="size-3 shrink-0" />}
+                  minY {metrics.minY.toFixed(3)}m
+                </span>
+              )}
+              {tab !== 'audio' && metrics.meshes > 0 && (
+                <span className="hidden 2xl:inline text-[11px] text-text-tertiary tabular-nums whitespace-nowrap shrink-0">
+                  · {metrics.triangles.toLocaleString()} tris
+                </span>
+              )}
+            </div>
           </div>
 
           <div className="flex items-center gap-1.5 shrink-0">
@@ -823,56 +1539,74 @@ export function App() {
                 <button
                   type="button"
                   title="Toggle plinth & floor (G)"
+                  aria-label="Toggle plinth and floor"
+                  aria-pressed={showPlinth}
                   onClick={() => setShowPlinth((v) => !v)}
                   className={cx(
                     PILL_BASE,
-                    'h-8 px-2.5 gap-1',
+                    'hidden sm:inline-flex h-9 w-9 lg:h-8 lg:w-8 px-0',
                     showPlinth
                       ? 'bg-background-secondary-default text-text-primary'
                       : 'bg-background-primary-default text-text-secondary hover:text-text-primary',
                   )}
                 >
-                  <RiGridLine className="size-3.5" />
+                  <RiGridLine className="size-4 lg:size-3.5" />
                 </button>
-                <button
-                  type="button"
-                  title="Play / Pause (Space)"
-                  onClick={() => setPlaying((p) => !p)}
-                  className={cx(
-                    PILL_BASE,
-                    'h-8 px-3 gap-1.5',
-                    playing
-                      ? 'bg-background-secondary-default text-text-primary'
-                      : 'bg-background-primary-hover text-text-primary',
-                  )}
-                >
-                  {playing ? <RiPauseLine className="size-3.5" /> : <RiPlayLine className="size-3.5" />}
-                  {playing ? 'Pause' : 'Play'}
-                </button>
+                {tab !== 'editor' && (
+                  <button
+                    type="button"
+                    title="Play / Pause (Space)"
+                    aria-label={playing ? 'Pause animation' : 'Play animation'}
+                    onClick={() => setPlaying((p) => !p)}
+                    className={cx(
+                      PILL_BASE,
+                      'h-9 lg:h-8 px-3 gap-1.5 bg-button-primary text-text-white',
+                    )}
+                  >
+                    {playing ? <RiPauseLine className="size-3.5" /> : <RiPlayLine className="size-3.5" />}
+                    {playing ? 'Pause' : 'Play'}
+                  </button>
+                )}
                 <button
                   type="button"
                   title="Inspect Box (I)"
+                  aria-label="Toggle region inspection box"
+                  aria-pressed={annotating}
                   onClick={() => setAnnotating((a) => !a)}
                   className={cx(
                     PILL_BASE,
-                    'h-8 px-3 gap-1.5',
+                    'h-9 lg:h-8 px-2.5 lg:px-3 gap-1.5',
                     annotating
                       ? 'bg-background-primary-hover text-text-primary'
                       : 'bg-background-secondary-default text-text-secondary hover:text-text-primary',
                   )}
                 >
-                  <RiCropLine className="size-3.5" />
-                  Inspect Box
+                  <RiCropLine className="size-4 lg:size-3.5" />
+                  <span className="hidden sm:inline">Inspect</span>
                 </button>
+                {tab === 'editor' && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setPlaying(false);
+                      setRenderModalOpen(true);
+                    }}
+                    className={cx(PILL_BASE, 'h-9 lg:h-8 px-3 gap-1.5 bg-button-primary text-text-white')}
+                  >
+                    <RiFilmLine className="size-4 lg:size-3.5" />
+                    <span className="hidden sm:inline">Render Video</span>
+                    <span className="sm:hidden">Render</span>
+                  </button>
+                )}
               </>
             )}
-            {!rightOpen && (
+            {(!rightOpen || !isDesktop) && (
               <Button
                 size="xs"
                 color="tertiary"
                 aria-label="Show inspector panel"
-                onClick={() => setRightOpen(true)}
-                className="border-0 outline-none ring-0"
+                onClick={openRightPanel}
+                className="border-0 outline-none min-h-[38px] min-w-[38px] lg:min-h-0 lg:min-w-0 focus-visible:ring-2 focus-visible:ring-accent-500"
               >
                 <RiLayoutRightLine className="size-4" />
               </Button>
@@ -881,7 +1615,47 @@ export function App() {
         </header>
 
         <div className="relative flex-1 min-h-0 w-full overflow-hidden">
-          {tab === 'audio' ? (
+          {tab === 'editor' ? (
+            <div className="relative w-full h-full p-2 sm:p-3 bg-background-full">
+              <div className="relative w-full h-full">
+                <VideoEditorViewport
+                  ref={editorRef}
+                  project={project}
+                  styleProfile={activeStyle}
+                  currentTimeSec={editorTimeSec}
+                  animSpeed={animSpeed}
+                  playing={playing}
+                  freeCam={editorFreeCam}
+                  selection={editorSelection}
+                  annotating={annotating}
+                  onSelect={setEditorSelection}
+                  onEnterFreeCam={() => setEditorFreeCam(true)}
+                  onMoveEntity={(sel, pos) => {
+                    if (sel.type === 'actor') {
+                      mutateProject((p) => ({
+                        ...p,
+                        actors: p.actors.map((a) => (a.uid === sel.uid ? { ...a, pos } : a)),
+                      }));
+                    } else {
+                      mutateProject((p) => ({
+                        ...p,
+                        props: p.props.map((pr) => (pr.uid === sel.uid ? { ...pr, pos } : pr)),
+                      }));
+                    }
+                  }}
+                  onMetrics={setEditorMetrics}
+                />
+                <RegionAnnotatorOverlay
+                  active={annotating}
+                  annotations={project.annotations}
+                  onInspect={handleInspectRegion}
+                  onAddAnnotation={handleAddAnnotation}
+                  onDeleteAnnotation={handleDeleteAnnotation}
+                  onCopySingle={handleCopySingleAnnotation}
+                />
+              </div>
+            </div>
+          ) : tab === 'audio' ? (
             <div className="flex h-full w-full flex-col items-center justify-start gap-3 p-6 overflow-y-auto">
               {list.length === 0 ? (
                 <p className="text-caption-1-regular text-text-secondary">
@@ -960,8 +1734,42 @@ export function App() {
           )}
         </div>
 
-        {tab !== 'audio' && activeItem && (
-          <footer className="flex items-center gap-2 px-3 py-1.5 bg-background-primary-default shrink-0 z-10">
+        {tab === 'editor' ? (
+          <TimelineDock
+            project={project}
+            currentTimeSec={editorTimeSec}
+            playing={playing}
+            looping={editorLooping}
+            speed={animSpeed}
+            activeShotId={activeShot.id}
+            onSeek={(t) => {
+              setEditorFreeCam(false);
+              setEditorTimeSec(t);
+            }}
+            onTogglePlay={() => {
+              if (!playing) setEditorFreeCam(false);
+              setPlaying((p) => !p);
+            }}
+            onStepFrames={handleStepEditorFrames}
+            onToggleLoop={() => setEditorLooping((v) => !v)}
+            onSpeedChange={setAnimSpeed}
+            onSelectShot={(_id, _jump) => {
+              const hit = activeEditorInfo.ranges.find((r) => r.shot.id === _id);
+              if (hit && _jump) {
+                setPlaying(false);
+                setEditorFreeCam(false);
+                setEditorTimeSec(hit.startSec);
+              }
+            }}
+            onResizeShot={(shotId, nextMs) => updateShot(shotId, (s) => ({ ...s, durationMs: nextMs }))}
+            onAddShot={handleAddShot}
+            onDuplicateShot={handleDuplicateShot}
+            onSplitShot={handleSplitShot}
+            onDeleteShot={handleDeleteShot}
+          />
+        ) : (
+          tab !== 'audio' && activeItem && (
+          <footer className="flex items-center gap-2 px-2.5 sm:px-3 py-2 bg-background-primary-default border-t border-separator-border shrink-0 z-10 overflow-x-auto no-scrollbar">
             <button
               type="button"
               aria-label="Step back one frame"
@@ -969,9 +1777,9 @@ export function App() {
                 setPlaying(false);
                 viewportRef.current?.stepFrames(-1);
               }}
-              className={cx(PILL_BASE, 'h-7 w-7 px-0 bg-background-secondary-default text-text-secondary hover:text-text-primary')}
+              className={cx(PILL_BASE, 'h-9 w-9 lg:h-7 lg:w-7 px-0 bg-background-secondary-default text-text-secondary hover:text-text-primary shrink-0')}
             >
-              <RiSkipBackLine className="size-3.5" />
+              <RiSkipBackLine className="size-4 lg:size-3.5" />
             </button>
             <button
               type="button"
@@ -980,9 +1788,9 @@ export function App() {
                 setPlaying(false);
                 viewportRef.current?.stepFrames(1);
               }}
-              className={cx(PILL_BASE, 'h-7 w-7 px-0 bg-background-secondary-default text-text-secondary hover:text-text-primary')}
+              className={cx(PILL_BASE, 'h-9 w-9 lg:h-7 lg:w-7 px-0 bg-background-secondary-default text-text-secondary hover:text-text-primary shrink-0')}
             >
-              <RiSkipForwardLine className="size-3.5" />
+              <RiSkipForwardLine className="size-4 lg:size-3.5" />
             </button>
             <input
               type="range"
@@ -995,20 +1803,21 @@ export function App() {
                 setPlaying(false);
                 viewportRef.current?.setTime(Number(e.target.value));
               }}
-              className="flex-1 min-w-0 accent-[var(--color-accent-500)] cursor-pointer"
+              className="flex-1 min-w-[80px] accent-[var(--color-accent-500)] cursor-pointer"
             />
-            <span className="text-[11px] font-mono text-text-secondary tabular-nums shrink-0 w-[96px] text-right">
+            <span className="text-[11px] font-mono text-text-secondary tabular-nums shrink-0 whitespace-nowrap">
               {animTime.toFixed(2)}s · f{frameNow}
             </span>
-            <div className="flex items-center gap-1 shrink-0">
+            <div className="hidden sm:flex items-center gap-1 shrink-0">
               {SPEED_OPTIONS.map((opt) => (
                 <button
                   key={opt.id}
                   type="button"
+                  aria-pressed={animSpeed === opt.id}
                   onClick={() => setAnimSpeed(opt.id)}
                   className={cx(
                     PILL_BASE,
-                    'h-6 px-1.5 text-[10px]',
+                    'h-7 px-2 text-[10px]',
                     animSpeed === opt.id
                       ? 'bg-background-primary-hover text-text-primary'
                       : 'bg-background-secondary-default text-text-secondary hover:text-text-primary',
@@ -1022,16 +1831,69 @@ export function App() {
               type="button"
               title="Reset camera to preset (R)"
               onClick={() => setCamResetTick((n) => n + 1)}
-              className={cx(PILL_BASE, 'h-7 px-2 bg-background-secondary-default text-text-secondary hover:text-text-primary shrink-0')}
+              className={cx(PILL_BASE, 'h-9 lg:h-7 px-2.5 lg:px-2 bg-background-secondary-default text-text-secondary hover:text-text-primary shrink-0')}
             >
-              Reset Cam
+              <span className="hidden sm:inline">Reset Cam</span>
+              <span className="sm:hidden">Reset</span>
             </button>
           </footer>
+          )
         )}
+
+        {/* Mobile bottom thumb-zone navigation bar */}
+        <nav
+          aria-label="Mobile studio navigation"
+          className="grid grid-cols-3 border-t border-separator-border bg-background-primary-default/95 backdrop-blur-md pb-safe shrink-0 lg:hidden z-20"
+        >
+          <button
+            type="button"
+            onClick={openLeftPanel}
+            className={cx(
+              'flex flex-col items-center justify-center gap-0.5 min-h-[48px] border-0 outline-none bg-transparent cursor-pointer transition-colors focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent-500',
+              leftOpen ? 'text-accent-400' : 'text-text-secondary',
+            )}
+          >
+            <RiLayoutLeftLine className="size-5" />
+            <span className="text-[10px] font-medium">Library</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setLeftOpen(false);
+              setRightOpen(false);
+            }}
+            className={cx(
+              'flex flex-col items-center justify-center gap-0.5 min-h-[48px] border-0 outline-none bg-transparent cursor-pointer transition-colors focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent-500',
+              !leftOpen && !rightOpen ? 'text-accent-400' : 'text-text-secondary',
+            )}
+          >
+            <RiFilmLine className="size-5" />
+            <span className="text-[10px] font-medium">Stage</span>
+          </button>
+          <button
+            type="button"
+            onClick={openRightPanel}
+            className={cx(
+              'flex flex-col items-center justify-center gap-0.5 min-h-[48px] border-0 outline-none bg-transparent cursor-pointer transition-colors focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent-500',
+              rightOpen ? 'text-accent-400' : 'text-text-secondary',
+            )}
+          >
+            <RiLayoutRightLine className="size-5" />
+            <span className="text-[10px] font-medium">Inspector</span>
+          </button>
+        </nav>
       </main>
 
       {rightOpen && (
-        <aside className="flex w-[312px] shrink-0 flex-col bg-background-primary-default p-3 gap-2.5 overflow-y-auto">
+        <aside
+          aria-label="Inspector and Style"
+          className={cx(
+            'flex flex-col bg-background-primary-default p-3 gap-2.5 overflow-y-auto shrink-0',
+            isDesktop
+              ? 'w-[312px] border-l border-separator-border'
+              : 'fixed inset-y-0 right-0 z-40 w-[min(340px,90vw)] shadow-2xl pb-safe',
+          )}
+        >
           <div className="flex items-center justify-between gap-2 px-1">
             <span className="text-caption-1-semibold text-text-primary">Inspector &amp; Style</span>
             <Button
@@ -1039,11 +1901,89 @@ export function App() {
               color="tertiary"
               aria-label="Hide inspector panel"
               onClick={() => setRightOpen(false)}
-              className="border-0 outline-none ring-0"
+              className="border-0 outline-none min-h-[36px] min-w-[36px] lg:min-h-0 lg:min-w-0 focus-visible:ring-2 focus-visible:ring-accent-500"
             >
               <RiLayoutRightLine className="size-4" />
             </Button>
           </div>
+
+          {tab === 'editor' && (
+            <EditorInspector
+              project={project}
+              activeShot={activeShot}
+              selection={editorSelection}
+              saveStatus={saveStatus}
+              canUndo={canUndo}
+              canRedo={canRedo}
+              freeCam={editorFreeCam}
+              onUndo={handleUndo}
+              onRedo={handleRedo}
+              onResetSample={() => {
+                const fresh = handleResetActiveMovie();
+                setEditorTimeSec(0);
+                setEditorSelection(fresh.actors[0] ? { type: 'actor', uid: fresh.actors[0].uid } : null);
+                setEditorFreeCam(false);
+              }}
+              onNewMovie={openNewMovieForm}
+              onDuplicateMovie={() => void handleDuplicateMovie(project.id)}
+              onUpdateProjectTitle={(title) => mutateProject((p) => ({ ...p, title }))}
+              onUpdateShot={updateShot}
+              onCaptureCam={handleCaptureCam}
+              onToggleFreeCam={() => setEditorFreeCam((v) => !v)}
+              onUpdateActor={(uid, updater) =>
+                mutateProject((p) => ({
+                  ...p,
+                  actors: p.actors.map((a) => (a.uid === uid ? updater(a) : a)),
+                }))
+              }
+              onSwapActorPreset={handleSwapActorPreset}
+              onDuplicateEntity={handleDuplicateEntity}
+              onDeleteEntity={handleDeleteEntity}
+              onUpdateProp={(uid, updater) =>
+                mutateProject((p) => ({
+                  ...p,
+                  props: p.props.map((pr) => (pr.uid === uid ? updater(pr) : pr)),
+                }))
+              }
+              onSwapPropKind={handleSwapPropKind}
+              onClearSelection={() => setEditorSelection(null)}
+            />
+          )}
+
+          {tab !== 'editor' && tab !== 'audio' && activeItem && 'styleId' in activeItem && (() => {
+            const st = ASSET_STYLES[activeItem.styleId];
+            const isStyleMatch = activeItem.styleId === 'universal' || activeStyle.id === activeItem.styleId;
+            const matchTarget = styles.find((s) => s.id === activeItem.styleId);
+            return (
+              <section className="flex flex-col rounded-[10px] bg-background-secondary-default p-3 gap-1.5 shrink-0">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[11px] font-medium text-text-tertiary">Origin Style</span>
+                  <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-text-primary">
+                    <span
+                      className="size-2 rounded-full shrink-0"
+                      style={{ backgroundColor: st.color }}
+                    />
+                    {st.label}
+                  </span>
+                </div>
+                <p className="text-[11px] text-text-secondary leading-snug">{st.desc}</p>
+                {!isStyleMatch && (
+                  <div className="flex items-center justify-between gap-2 pt-1 text-[10px] text-amber-300">
+                    <span>Viewing with &ldquo;{activeStyle.name}&rdquo;</span>
+                    {matchTarget && (
+                      <button
+                        type="button"
+                        onClick={() => setActiveStyleId(matchTarget.id)}
+                        className={cx(PILL_BASE, 'h-6 px-2 text-[10px] bg-background-primary-default text-text-primary hover:bg-background-primary-hover')}
+                      >
+                        Use {matchTarget.name}
+                      </button>
+                    )}
+                  </div>
+                )}
+              </section>
+            );
+          })()}
 
           <CollapsibleCard
             title="Diagnostics"
@@ -1053,16 +1993,16 @@ export function App() {
           >
             <div className="grid grid-cols-2 gap-1.5 text-[11px] tabular-nums">
               <div className="rounded-md bg-background-primary-default px-2 py-1 text-text-secondary">
-                Tris <span className="text-text-primary font-medium">{metrics.triangles.toLocaleString()}</span>
+                Tris <span className="text-text-primary font-medium">{(tab === 'editor' ? editorMetrics.triangles : metrics.triangles).toLocaleString()}</span>
               </div>
               <div className="rounded-md bg-background-primary-default px-2 py-1 text-text-secondary">
-                Meshes <span className="text-text-primary font-medium">{metrics.meshes}</span>
+                Meshes <span className="text-text-primary font-medium">{tab === 'editor' ? editorMetrics.meshes : metrics.meshes}</span>
               </div>
               <div className="rounded-md bg-background-primary-default px-2 py-1 text-text-secondary">
-                Mats <span className="text-text-primary font-medium">{metrics.materials}</span>
+                Mats <span className="text-text-primary font-medium">{tab === 'editor' ? 'live' : metrics.materials}</span>
               </div>
               <div className="rounded-md bg-background-primary-default px-2 py-1 text-text-secondary">
-                Calls <span className="text-text-primary font-medium">{metrics.drawCalls ?? '-'}</span>
+                Calls <span className="text-text-primary font-medium">{(tab === 'editor' ? editorMetrics.drawCalls : metrics.drawCalls) ?? '-'}</span>
               </div>
             </div>
             {groundingWarn && (
@@ -1175,7 +2115,7 @@ export function App() {
               </div>
             )}
 
-            <PillChoice
+            <PillChoice<string>
               label="TS Export Import Path"
               value={tsImportPath}
               options={[
@@ -1537,10 +2477,10 @@ export function App() {
               </CollapsibleCard>
 
               <CollapsibleCard title="Lighting, Color & Shaders" icon={RiSunLine} badge="Live" defaultOpen={false}>
-                <PillChoice
+                <PillChoice<LightMood>
                   label="Mood Preset"
-                  value={worldMoodOverride ?? activeStyle.lighting.mood}
-                  options={LIGHT_MOODS.map((m) => ({ id: m, label: m }))}
+                  value={(worldMoodOverride ?? activeStyle.lighting.mood) as LightMood}
+                  options={LIGHT_MOODS.map((m) => ({ id: m as LightMood, label: m }))}
                   cols={2}
                   onChange={(mood) => {
                     setWorldMoodOverride(null);
@@ -1782,7 +2722,7 @@ export function App() {
                   <Switch size="sm" isSelected={lineupMode} onChange={setLineupMode}>
                     <span className="text-[11px] text-text-secondary">Lineup mode (compare cast, L)</span>
                   </Switch>
-                  <PillChoice
+                  <PillChoice<string>
                     label="Move"
                     value={move}
                     options={MOVE_NAMES.map((m) => ({ id: m, label: m }))}
@@ -1791,28 +2731,28 @@ export function App() {
                   />
                   {!lineupMode && (
                     <>
-                      <PillChoice
+                      <PillChoice<string>
                         label="Expression"
                         value={expression}
                         options={EXPRESSIONS.map((e) => ({ id: e, label: e }))}
                         cols={2}
                         onChange={setExpression}
                       />
-                      <PillChoice
+                      <PillChoice<string>
                         label="Viseme (closed for narrator)"
                         value={viseme}
                         options={VISEMES.map((v) => ({ id: v, label: v }))}
                         cols={4}
                         onChange={setViseme}
                       />
-                      <PillChoice
+                      <PillChoice<string>
                         label="Right Hand Prop"
                         value={rightProp}
                         options={HAND_PROPS.map((hp) => ({ id: hp, label: hp }))}
                         cols={2}
                         onChange={setRightProp}
                       />
-                      <PillChoice
+                      <PillChoice<string>
                         label="Left Hand Prop"
                         value={leftProp}
                         options={HAND_PROPS.map((hp) => ({ id: hp, label: hp }))}
@@ -1832,8 +2772,8 @@ export function App() {
                 </CollapsibleCard>
               )}
 
-              {annotations.length > 0 && (
-                <CollapsibleCard title={`Annotations (${annotations.length})`} icon={RiCropLine}>
+              {(tab === 'editor' ? project.annotations : annotations).length > 0 && (
+                <CollapsibleCard title={`Annotations (${(tab === 'editor' ? project.annotations : annotations).length})`} icon={RiCropLine}>
                   <button
                     type="button"
                     onClick={handleCopyReport}
@@ -1848,7 +2788,10 @@ export function App() {
                   </button>
                   <button
                     type="button"
-                    onClick={() => setAnnotations([])}
+                    onClick={() => {
+                      if (tab === 'editor') mutateProject((p) => ({ ...p, annotations: [] }));
+                      else setAnnotations([]);
+                    }}
                     className={cx(PILL_BASE, 'w-full gap-1.5 bg-background-primary-default text-text-secondary hover:text-text-primary')}
                   >
                     <RiDeleteBinLine className="size-3.5" />
@@ -1876,6 +2819,14 @@ export function App() {
           )}
         </aside>
       )}
+      <RenderModal
+        open={renderModalOpen}
+        onClose={() => setRenderModalOpen(false)}
+        project={project}
+        aspect={activeStyle.camera.aspect}
+        activeShotId={activeShot.id}
+        editorRef={editorRef}
+      />
     </div>
   );
 }

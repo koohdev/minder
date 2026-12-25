@@ -32,6 +32,7 @@ if (flag("help") || args.includes("-h")) {
       `  --audio=<path>          Compare manifest durationMs sum against ffprobe audio duration\n` +
       `  --expected-ms=<num>     Compare manifest durationMs sum against exact integer ms\n` +
       `  --catalog=<path>        Cross-check asset IDs, locationId, and sfxCues against Studio catalog.ts\n` +
+      `  --projects=<dir>        Validate every *.json movie file in studio/projects/ (IDs, fps, shots, catalog refs)\n` +
       `  --out=<dir>             Fail if stray .ts/.tsx files sit inside out/ (breaks tsc)`
   );
   process.exit(0);
@@ -339,14 +340,102 @@ async function runProjectCheck() {
   }
 }
 
+async function runProjectsCheck() {
+  const dirArg = opt("projects");
+  const projectsDir = resolve(dirArg);
+  if (!(await exists(projectsDir))) {
+    err(`Projects directory not found: ${projectsDir}`);
+    return;
+  }
+  const catalogIds = opt("catalog") && (await exists(resolve(opt("catalog"))))
+    ? extractCatalogIds(await readFile(resolve(opt("catalog")), "utf8"))
+    : null;
+  if (opt("catalog") && !catalogIds) warn(`Catalog not found: ${opt("catalog")}`);
+
+  const files = (await readdir(projectsDir)).filter((f) => f.toLowerCase().endsWith(".json"));
+  if (files.length === 0) {
+    warn(`No *.json movie files found in ${projectsDir}`);
+    return;
+  }
+
+  const seenProjectIds = new Set();
+  for (const file of files) {
+    const full = join(projectsDir, file);
+    let doc;
+    try {
+      doc = JSON.parse(await readFile(full, "utf8"));
+    } catch (e) {
+      err(`Invalid movie JSON in ${file}: ${e.message}`);
+      continue;
+    }
+    if (!doc || typeof doc !== "object" || Array.isArray(doc)) {
+      err(`Movie file ${file} must contain a JSON object.`);
+      continue;
+    }
+    if (!doc.id || typeof doc.id !== "string") {
+      err(`Movie ${file} missing string id.`);
+    } else if (seenProjectIds.has(doc.id)) {
+      err(`Duplicate movie id "${doc.id}" across projects directory (${file}).`);
+    } else {
+      seenProjectIds.add(doc.id);
+    }
+    if (!doc.title || typeof doc.title !== "string") {
+      err(`Movie ${file} missing string title.`);
+    }
+    if (doc.fps !== 24 && doc.fps !== 30) {
+      err(`Movie ${file} has invalid fps: ${doc.fps} (expected 24 or 30).`);
+    }
+    if (!Array.isArray(doc.shots) || doc.shots.length === 0) {
+      err(`Movie ${file} must have a non-empty shots array.`);
+      continue;
+    }
+    const actorUids = new Set(Array.isArray(doc.actors) ? doc.actors.map((a) => a?.uid).filter(Boolean) : []);
+    if (Array.isArray(doc.props)) {
+      for (const p of doc.props) {
+        if (!p?.kind || typeof p.kind !== "string") {
+          err(`Movie ${file} has prop missing kind.`);
+        } else if (catalogIds && !catalogIds.has(p.kind)) {
+          err(`Movie ${file} prop kind "${p.kind}" missing from catalog.ts.`);
+        }
+      }
+    }
+    const seenShotIds = new Set();
+    for (let i = 0; i < doc.shots.length; i++) {
+      const s = doc.shots[i];
+      const label = s?.id || `index ${i}`;
+      if (!s?.id || typeof s.id !== "string") err(`Movie ${file} shot ${label} missing string id.`);
+      else if (seenShotIds.has(s.id)) err(`Movie ${file} has duplicate shot id "${s.id}".`);
+      else seenShotIds.add(s.id);
+
+      if (!Number.isFinite(s?.durationMs) || s.durationMs <= 0) {
+        err(`Movie ${file} shot "${label}" has invalid durationMs: ${s?.durationMs}.`);
+      }
+      if (catalogIds && s?.locationId && !catalogIds.has(s.locationId)) {
+        err(`Movie ${file} shot "${label}" locationId "${s.locationId}" missing from catalog.ts.`);
+      }
+      if (s?.actorOverrides && typeof s.actorOverrides === "object") {
+        for (const uid of Object.keys(s.actorOverrides)) {
+          if (!actorUids.has(uid)) {
+            warn(`Movie ${file} shot "${label}" actorOverrides references unknown actor uid "${uid}".`);
+          }
+        }
+      }
+    }
+    console.log(`ok  movie ${file} (${doc.title}, ${doc.shots.length} shots, ${doc.fps}fps)`);
+  }
+}
+
 if (flag("self-check") || flag("sync-mirrors")) {
   await runSelfCheck();
 }
 if (opt("dir") || opt("manifest") || opt("plan")) {
   await runProjectCheck();
 }
-if (!flag("self-check") && !flag("sync-mirrors") && !opt("dir") && !opt("manifest") && !opt("plan")) {
-  console.error("Specify --self-check or --dir=shorts/<name> / --manifest=<path>. Run --help for usage.");
+if (opt("projects")) {
+  await runProjectsCheck();
+}
+if (!flag("self-check") && !flag("sync-mirrors") && !opt("dir") && !opt("manifest") && !opt("plan") && !opt("projects")) {
+  console.error("Specify --self-check, --projects=<dir>, or --dir=shorts/<name> / --manifest=<path>. Run --help for usage.");
   process.exit(1);
 }
 

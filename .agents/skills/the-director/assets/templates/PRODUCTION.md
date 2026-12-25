@@ -12,7 +12,7 @@
 - **Approval Stops:**
   - [ ] Stop 1: Angle, fact-check, `StyleProfile` & Script Overview *(skip in Mode B/C)*
   - [ ] Stop 2: Full Script & Audio Master ready
-  - [ ] Stop 3: Studio assets registered + 1 half-scale test still approved
+  - [ ] Stop 3: Studio assets + movie registered in Editor + 1 half-scale test still approved
   - [ ] Stop 4: Master render (+ optional captions), review sheet & pass/fail summary
 
 ---
@@ -141,7 +141,8 @@
 |---|---|---|---|---|
 | `loc_main_street` | `shot0`, `shot1` | `prop_lantern_01` (lit) | | Build once; toggle state only |
 
-### Studio Registration Checklist (`studio/src/catalog.ts`)
+### Studio Registration Checklist (`studio/src/catalog.ts` & `studio/projects/`)
+- [ ] New movie/short registered in Studio Video Editor (`studio/projects/<id>.json` via `POST /api/projects` or **Editor → Movies → + New**)
 - [ ] `[NEW]` `loc_*` registered in `WORLD_ITEMS` (`'worlds'` tab)
 - [ ] `[NEW]` `prop_*` / shader previews registered in `OBJECT_ITEMS` (`'objects'` tab)
 - [ ] `[NEW]` `char_*` / `npc_*` registered in `CHARACTER_ITEMS` (`'characters'` tab)

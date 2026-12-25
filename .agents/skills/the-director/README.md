@@ -100,6 +100,7 @@ node .agents/skills/the-director/scripts/render_sheet.mjs --input=out/master.mp4
 - **One Character Template, N Remixes, One Animation Library:** new characters and distinct NPCs are `createCharacterRemix()` data overrides, never bespoke rigs or duplicated animation files.
 - **One system → N remixes everywhere:** parameterize props (`createPropRemix()`), swap state with `setState()` instead of `*_on`/`*_off` files, use `MaterialTokenSet`, attach to `getAnchor()`, reuse `cameraMoves.ts`, and keep one `timeline.ts` duration table.
 - **Register every `[NEW]` asset in Object Studio** (`studio/src/catalog.ts`) with exact `PRODUCTION.md` IDs before wiring it into Remotion.
+- **Register every new movie in the Studio Video Editor:** save each new movie/short as a `StudioProject` JSON in `studio/projects/<id>.json` (or `POST /api/projects` / **Editor → Movies → + New**) so it shows up in the Movies library UI.
 - **Every user note becomes a rule** inside `shorts/<name>/RULES.md`.
 - **Never self-approve:** run a fresh review pass on the ~800 px contact sheet (and loop strip for looping shorts); max 2 fix rounds per piece.
 

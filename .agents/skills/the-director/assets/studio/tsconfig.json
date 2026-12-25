@@ -12,7 +12,8 @@
     "baseUrl": ".",
     "paths": {
       "@/*": ["./*"],
-      "remotion": ["./src/remotion-shim.ts"]
+      "remotion": ["./src/remotion-shim.ts"],
+      "three": ["./node_modules/@types/three"]
     }
   },
   "include": ["src", "components", "utils"]

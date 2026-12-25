@@ -5,6 +5,9 @@ Self-contained BoardUI + Three.js previewer for inspecting 3D objects, props, wo
 ## Rule: Register Every New Scene Asset Here
 Register every prop (`prop_*`), world (`loc_*`), character/NPC (`char_*`/`npc_*`), or SFX (`sfx_*`, `'audio'` tab) in `src/catalog.ts` before wiring it into Remotion.
 
+## Rule: Register Every New Movie in the Video Editor
+Every new movie/short must be registered in the multi-movie library so it appears in the **Editor → Movies** list: save a valid `StudioProject` JSON (`src/editor/projectSchema.ts`) to `studio/projects/<id>.json`, send `POST /api/projects`, or create it via **Editor → Movies → + New**. Legacy `studio/project.json` is auto-migrated on first read and kept synced to the most recently saved movie.
+
 ## Setup & Run (Windows PowerShell)
 Keep Studio separate from a React 18 Remotion root app — Studio runs on React 19.
 

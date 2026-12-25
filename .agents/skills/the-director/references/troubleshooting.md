@@ -35,6 +35,7 @@ Single symptom → cause → fix table for deterministic Three.js / GLSL / Remot
 |---|---|---|
 | `styleProfile.ts` diverges between skill & Studio | Manual edit to only one copy | Run `director_check.mjs --self-check` (and `--sync-mirrors` to copy canonical `assets/style/styleProfile.ts` → `assets/studio/src/styleProfile.ts`) |
 | Asset rebuilt twice or missing from Studio | No ID ledger check | Run `director_check.mjs --plan=... --catalog=studio/src/catalog.ts` before marking anything `[NEW]` |
+| New movie missing from Studio Video Editor | Created only under `shorts/<slug>/` or legacy `studio/project.json` | Save a valid `StudioProject` JSON to `studio/projects/<id>.json` (or `POST /api/projects` / **Editor → Movies → + New**) so it appears in the **Movies** list |
 | Same mistake comes back after feedback | Feedback stayed only in chat | Log every note as a numbered rule in `shorts/<slug>/RULES.md` |
 | Reviewer approves a broken shot | Self-reviewing without contact sheet | Generate `contact_sheet.png` via `render_sheet.mjs` and inspect fresh against `PRODUCTION.md` + `RULES.md` |
 | Ending fails to loop cleanly | Last shot unaligned to `f0` | Generate `loop_strip.png` via `render_sheet.mjs` and match position, velocity, lighting, and audio tail |
