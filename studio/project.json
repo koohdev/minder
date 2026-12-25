@@ -1,0 +1,470 @@
+{
+  "version": 1,
+  "id": "cove-lantern-short",
+  "title": "The Cove Lantern",
+  "updatedAt": "2026-12-25T11:06:42.426Z",
+  "fps": 30,
+  "actors": [
+    {
+      "uid": "actor_pip",
+      "presetId": "char_pip",
+      "spec": {
+        "id": "char_pip",
+        "name": "Captain Pip",
+        "role": "lead",
+        "baseTemplateId": "biped-default",
+        "proportions": {
+          "heightScale": 1.04,
+          "buildScale": 1.14,
+          "headScale": 1,
+          "shoulderWidth": 1,
+          "legRatio": 1
+        },
+        "palette": {
+          "skin": "#FFF3E3",
+          "primary": "#27409A",
+          "secondary": "#22306B",
+          "accent": "#F2B92E",
+          "trim": "#F8EEDF",
+          "hair": "#3B2A26",
+          "footwear": "#321D26"
+        },
+        "head": {
+          "hairStyle": "short",
+          "headgear": "captain_hat",
+          "facialHair": "mustache",
+          "eyewear": "none",
+          "mark": "mustache"
+        },
+        "outfit": {
+          "top": "tunic",
+          "bottom": "trousers",
+          "outerwear": "field_coat",
+          "footwear": "boots",
+          "beltGear": "belt"
+        },
+        "accessories": [],
+        "face": {
+          "eyeStyle": "moon",
+          "browStyle": "bold",
+          "mouthStyle": "teeth",
+          "defaultExpression": "determined",
+          "defaultViseme": "closed"
+        },
+        "loadout": {
+          "rightHand": "lantern",
+          "leftHand": "none"
+        },
+        "seed": 101
+      },
+      "pos": [
+        1.6,
+        0.65,
+        5.15
+      ],
+      "rotY": 0.25,
+      "scale": 1,
+      "snapToGround": false,
+      "defaultMove": "wave",
+      "defaultExpression": "happy",
+      "defaultViseme": "closed"
+    },
+    {
+      "uid": "actor_mara",
+      "presetId": "char_mara",
+      "spec": {
+        "id": "char_mara",
+        "name": "First Mate Mara",
+        "role": "supporting",
+        "baseTemplateId": "biped-default",
+        "proportions": {
+          "heightScale": 0.98,
+          "buildScale": 0.98,
+          "headScale": 1,
+          "shoulderWidth": 1,
+          "legRatio": 1
+        },
+        "palette": {
+          "skin": "#FEF9F6",
+          "primary": "#E54826",
+          "secondary": "#2F62C9",
+          "accent": "#F9F0E7",
+          "trim": "#F5B72A",
+          "hair": "#221719",
+          "footwear": "#321D26"
+        },
+        "head": {
+          "hairStyle": "bun",
+          "headgear": "bandana",
+          "facialHair": "none",
+          "eyewear": "round_glasses",
+          "mark": "none"
+        },
+        "outfit": {
+          "top": "striped_tee",
+          "bottom": "trousers",
+          "outerwear": "none",
+          "footwear": "boots",
+          "beltGear": "belt"
+        },
+        "accessories": [
+          "satchel"
+        ],
+        "face": {
+          "eyeStyle": "O",
+          "browStyle": "standard",
+          "mouthStyle": "smile",
+          "defaultExpression": "happy",
+          "defaultViseme": "closed"
+        },
+        "loadout": {
+          "rightHand": "map",
+          "leftHand": "none"
+        },
+        "seed": 202
+      },
+      "pos": [
+        -0.95,
+        0.49,
+        2.45
+      ],
+      "rotY": 0.55,
+      "scale": 1,
+      "snapToGround": true,
+      "defaultMove": "talk",
+      "defaultExpression": "focused",
+      "defaultViseme": "closed"
+    },
+    {
+      "uid": "actor_sol",
+      "presetId": "npc_sol",
+      "spec": {
+        "id": "npc_sol",
+        "name": "Lookout Sol",
+        "role": "npc",
+        "baseTemplateId": "biped-default",
+        "proportions": {
+          "heightScale": 1.06,
+          "buildScale": 0.94,
+          "headScale": 1,
+          "shoulderWidth": 1,
+          "legRatio": 1
+        },
+        "palette": {
+          "skin": "#FBF6F1",
+          "primary": "#0A97A3",
+          "secondary": "#22306B",
+          "accent": "#F5B72A",
+          "trim": "#FFFDFC",
+          "hair": "#1E1A22",
+          "footwear": "#321D26"
+        },
+        "head": {
+          "hairStyle": "curly",
+          "headgear": "beanie",
+          "facialHair": "none",
+          "eyewear": "none",
+          "mark": "none"
+        },
+        "outfit": {
+          "top": "sweater",
+          "bottom": "trousers",
+          "outerwear": "none",
+          "footwear": "boots",
+          "beltGear": "none"
+        },
+        "accessories": [
+          "scarf"
+        ],
+        "face": {
+          "eyeStyle": "O",
+          "browStyle": "expressive",
+          "mouthStyle": "o",
+          "defaultExpression": "surprised",
+          "defaultViseme": "closed"
+        },
+        "loadout": {
+          "rightHand": "spyglass",
+          "leftHand": "none"
+        },
+        "seed": 303
+      },
+      "pos": [
+        -2.1,
+        2.1,
+        0.6
+      ],
+      "rotY": 0.15,
+      "scale": 1,
+      "snapToGround": true,
+      "defaultMove": "point",
+      "defaultExpression": "surprised",
+      "defaultViseme": "closed"
+    }
+  ],
+  "props": [
+    {
+      "uid": "eprop_chest",
+      "label": "Treasure Chest",
+      "kind": "prop_treasure_chest",
+      "pos": [
+        0.85,
+        0.52,
+        2.15
+      ],
+      "rotY": -0.45,
+      "scale": 1,
+      "snapToGround": true,
+      "state": {
+        "open": false
+      }
+    },
+    {
+      "uid": "eprop_torch",
+      "label": "Beach Torch",
+      "kind": "prop_tiki_torch",
+      "pos": [
+        -2.76,
+        1.52,
+        0.95
+      ],
+      "rotY": 0,
+      "scale": 1,
+      "snapToGround": true,
+      "state": {
+        "lit": true
+      }
+    }
+  ],
+  "shots": [
+    {
+      "id": "shot_hook",
+      "act": "hook",
+      "title": "1. Hook — Dock Wave",
+      "locationId": "loc_cartoon_island_sea",
+      "mood": "GoldenHour",
+      "durationMs": 3500,
+      "cameraMove": "pushIn",
+      "easing": "snappy",
+      "camStart": {
+        "pos": [
+          4.8,
+          3.6,
+          13.8
+        ],
+        "target": [
+          0.6,
+          1.5,
+          2.2
+        ],
+        "fov": 87.7
+      },
+      "camEnd": {
+        "pos": [
+          3.2,
+          2.5,
+          9.6
+        ],
+        "target": [
+          1.3,
+          1.5,
+          4.4
+        ],
+        "fov": 84
+      },
+      "driftAmount": 0.35,
+      "vo": "He lit one tiny lantern on the smallest island.",
+      "speaker": "narrator",
+      "showCaptions": true,
+      "actorOverrides": {
+        "actor_pip": {
+          "move": "wave",
+          "expression": "happy",
+          "viseme": "closed"
+        },
+        "actor_mara": {
+          "move": "idle",
+          "expression": "neutral",
+          "viseme": "closed"
+        },
+        "actor_sol": {
+          "move": "idle",
+          "expression": "focused",
+          "viseme": "closed"
+        }
+      }
+    },
+    {
+      "id": "shot_setup",
+      "act": "setup",
+      "title": "2. Setup — The Cove",
+      "locationId": "loc_cartoon_island_sea",
+      "mood": "StudioDay",
+      "durationMs": 4000,
+      "cameraMove": "orbit",
+      "easing": "smooth-cinematic",
+      "camStart": {
+        "pos": [
+          -3.4,
+          2.6,
+          8.6
+        ],
+        "target": [
+          -0.2,
+          1.4,
+          1.9
+        ],
+        "fov": 82
+      },
+      "camEnd": {
+        "pos": [
+          2.8,
+          2.7,
+          8.8
+        ],
+        "target": [
+          -0.2,
+          1.4,
+          1.9
+        ],
+        "fov": 82
+      },
+      "driftAmount": 0.25,
+      "vo": "You see, no boat ever found this hidden cove.",
+      "speaker": "narrator",
+      "showCaptions": true,
+      "actorOverrides": {
+        "actor_pip": {
+          "move": "hold",
+          "expression": "smirk",
+          "viseme": "closed"
+        },
+        "actor_mara": {
+          "move": "talk",
+          "expression": "focused",
+          "viseme": "closed"
+        },
+        "actor_sol": {
+          "move": "shrug",
+          "expression": "skeptical",
+          "viseme": "closed"
+        }
+      }
+    },
+    {
+      "id": "shot_turn",
+      "act": "turn",
+      "title": "3. Turn — Storm Rolls In",
+      "locationId": "loc_cartoon_island_sea",
+      "mood": "OvercastStorm",
+      "durationMs": 4300,
+      "cameraMove": "zoomHit",
+      "easing": "snappy",
+      "camStart": {
+        "pos": [
+          -6.8,
+          3.1,
+          8.2
+        ],
+        "target": [
+          -1.4,
+          1.9,
+          0.8
+        ],
+        "fov": 86
+      },
+      "camEnd": {
+        "pos": [
+          -4.6,
+          2.5,
+          6.4
+        ],
+        "target": [
+          -1.4,
+          1.9,
+          0.8
+        ],
+        "fov": 74
+      },
+      "driftAmount": 0.45,
+      "vo": "Then the dark storm rolled right across the sea.",
+      "speaker": "narrator",
+      "showCaptions": true,
+      "actorOverrides": {
+        "actor_pip": {
+          "move": "react",
+          "expression": "scared",
+          "viseme": "closed"
+        },
+        "actor_mara": {
+          "move": "crouch",
+          "expression": "surprised",
+          "viseme": "closed"
+        },
+        "actor_sol": {
+          "move": "point",
+          "expression": "surprised",
+          "viseme": "closed"
+        }
+      }
+    },
+    {
+      "id": "shot_payoff",
+      "act": "payoff",
+      "title": "4. Payoff — Lit Sea",
+      "locationId": "loc_cartoon_island_sea",
+      "mood": "MoonlitNight",
+      "durationMs": 4200,
+      "cameraMove": "pullBack",
+      "easing": "smooth-cinematic",
+      "camStart": {
+        "pos": [
+          3.2,
+          2.6,
+          9.8
+        ],
+        "target": [
+          0.4,
+          1.5,
+          2.4
+        ],
+        "fov": 84
+      },
+      "camEnd": {
+        "pos": [
+          4.8,
+          3.6,
+          13.8
+        ],
+        "target": [
+          0.2,
+          1.5,
+          1.2
+        ],
+        "fov": 87.7
+      },
+      "driftAmount": 0.3,
+      "vo": "And that one lantern lit the entire dark sea.",
+      "speaker": "narrator",
+      "showCaptions": true,
+      "actorOverrides": {
+        "actor_pip": {
+          "move": "wave",
+          "expression": "happy",
+          "viseme": "closed"
+        },
+        "actor_mara": {
+          "move": "wave",
+          "expression": "happy",
+          "viseme": "closed"
+        },
+        "actor_sol": {
+          "move": "wave",
+          "expression": "happy",
+          "viseme": "closed"
+        }
+      }
+    }
+  ],
+  "annotations": []
+}
