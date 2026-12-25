@@ -1,6 +1,6 @@
 {
-  "installCommand": "npm --prefix studio install",
-  "buildCommand": "npm --prefix studio run build",
+  "installCommand": "npm install",
+  "buildCommand": "npm run build",
   "outputDirectory": "studio/dist",
   "rewrites": [
     { "source": "/(.*)", "destination": "/index.html" }
